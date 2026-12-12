@@ -20,9 +20,9 @@
     "dist"
   ],
   "scripts": {
-    "dev": "pnpm build && (bunchee --watch --no-clean & devjar dev site)",
+    "dev": "pnpm build && (bunchee --watch --no-clean & pnpm run site)",
     "build": "rm -rf dist && bunchee",
-    "dev:site": "pnpm devjar site",
+    "site": "devjar dev site",
     "build:site": "pnpm build && devjar build site --origin https://vaso-react.vercel.app",
     "start:site": "devjar start site/dist",
     "prepublishOnly": "pnpm build"
