@@ -83,15 +83,24 @@ function MergeExample() {
   )
 }
 
+const title = 'Vaso — Liquid glass for the web'
+const description =
+  'Vaso is a lightweight liquid glass primitive for React. Add it to the components you already use, from a single button to a custom navigation bar.'
+
 function Home() {
   const [theme, setTheme] = useState('light')
 
   return (
     <>
-      <title>Vaso — Liquid glass for the web</title>
-      <meta property="og:title" content="Vaso" />
-      <meta name="twitter:title" content="Vaso" />
-      <meta name="description" content="Vaso is a lightweight liquid glass primitive for React. Use it with your own components or the UI library you already use." />
+      <title>{title}</title>
+      <meta name="description" content={description} />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Vaso" />
+      <meta property="og:url" content="https://vaso-react.vercel.app/" />
+      <meta property="og:title" content={title} />
+      <meta property="og:description" content={description} />
+      <meta name="twitter:title" content={title} />
+      <meta name="twitter:description" content={description} />
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       <link

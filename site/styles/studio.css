@@ -58,7 +58,7 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.scene { height: clamp(420px, 39vw, 570px); color: white; margin-top: clamp(14px, 2.5vw, 36px); }
+.scene { height: clamp(420px, 39vw, 570px); color: white; background: #77a7bb; margin-top: clamp(14px, 2.5vw, 36px); }
 .scene-theme { position: absolute; bottom: 32px; right: 32px; }
 .scene-theme .vaso-switching > div { position: relative; }
 .landscape, .sample > img, .word, .lenses {
@@ -68,7 +68,7 @@
   height: 100%;
   object-fit: cover;
 }
-.scene .landscape { object-position: center 47%; filter: brightness(.91); }
+.scene .landscape { object-position: center; }
 .word {
   display: grid;
   place-items: center;

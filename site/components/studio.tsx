@@ -81,7 +81,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="scene">
-      <img className="landscape" src="/alpine.jpg" fetchPriority="high" alt="" draggable={false} />
+      <img className="landscape" src="/hero.jpg" fetchPriority="high" alt="" draggable={false} />
       <div className="word" aria-hidden>vaso</div>
       <VasoGroup ref={group} className="lenses" aria-hidden smooth={42} depth={0.75} specular={1} dispersion={false} blur={0} overflow={0}>
         <Vaso style={{ position: 'absolute' }} className="lens" radius={999} />
