@@ -59,7 +59,8 @@ export function SegmentedControl() {
       role="tablist"
       aria-label="Library"
       className="relative flex p-1.5 rounded-full border shadow-md segmented-track select-none max-w-full"
-      style={{ height: TRACK_HEIGHT }}
+      // The backdrop copy omits the foreground buttons. Give its track the same width.
+      style={{ height: TRACK_HEIGHT, width: '18rem' }}
     >
       {pill.width > 0 && (
         <Vaso
@@ -87,7 +88,7 @@ export function SegmentedControl() {
           role="tab"
           aria-selected={active === i}
           onClick={() => setActive(i)}
-          className={`relative z-10 px-4 h-full text-sm font-medium rounded-full cursor-pointer transition-colors duration-300 ${
+          className={`relative z-10 flex-auto px-2 h-full text-sm font-medium rounded-full cursor-pointer transition-colors duration-300 ${
             active === i ? 'segmented-tab-active' : 'segmented-tab'
           }`}
         >
