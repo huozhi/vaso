@@ -9,8 +9,6 @@ import { Ghost, Hint, placeGhost, Spring, useFrame, useIdle, useTried } from '..
 // a ring through it from every tap. The drag, squash and stretch below are ordinary CSS transforms on a wrapper;
 // vaso keeps refracting through them.
 
-const COVERS = [PHOTOS.flower, PHOTOS.aurora, PHOTOS.desert, PHOTOS.forest, PHOTOS.waterfall, PHOTOS.alpine, PHOTOS.stream, PHOTOS.cliffs, PHOTOS.desert, PHOTOS.flower, PHOTOS.forest, PHOTOS.aurora]
-
 type Pointer = { x: number; y: number }
 
 // The demo's own gesture: drag the card sideways, then tap it twice
@@ -133,15 +131,7 @@ export function LiquidTouch() {
       onPointerUp={release}
       onPointerCancel={release}
     >
-      <div className="lab-covers" aria-hidden>
-        {[0, 1].map((copy) => (
-          <div key={copy} className="lab-covers-grid">
-            {COVERS.map((src, i) => (
-              <img key={i} src={src} alt="" draggable={false} />
-            ))}
-          </div>
-        ))}
-      </div>
+      <img className="landscape" src="/desert.jpg" alt="" draggable={false} />
       <div ref={cardRef} className="lab-card-pos">
         <Vaso
           ref={glassRef}
@@ -151,7 +141,7 @@ export function LiquidTouch() {
           radius={44}
           depth={1.4}
           blur={1.2}
-          dispersion={0.4}
+          dispersion={false}
           className="lab-player"
           onPointerDown={(e) => {
             if (!e.isTrusted) return

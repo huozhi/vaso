@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { Look, makeProfile, Profile, sdCircle } from '../engine'
 import { GlassLayer, RenderFn } from '../glass-layer'
-import { Hint, Spring, useIdle, useTried } from '../ui'
+import { Hint, Spring, useFrame, useIdle, useTried } from '../ui'
 
 type Material = {
   name: string
@@ -85,7 +85,8 @@ export function Materials() {
   const lensSize = (W: number) => Math.round(narrow(W) ? Math.min(150, W * 0.34) : Math.min(190, (W - 40) / 4.6))
 
   // One loop positions every lens; each lens's own layer only re-renders its highlights
-  const driver: RenderFn = (t, { width: W, height: H }) => {
+  useFrame(stageRef, (t) => {
+    const { clientWidth: W, clientHeight: H } = stageRef.current!
     const s = state.current
     const dt = Math.min(0.05, t - (s.last || t))
     s.last = t
@@ -117,8 +118,7 @@ export function Materials() {
         el.style.transform = `translate(${lens.x.value - L / 2 - MARGIN}px, ${lens.y.value - L / 2 - MARGIN}px)`
       }
     })
-    return null
-  }
+  })
 
   const lensRender = (m: Material): RenderFn => (t, { width: W }) => {
     const L = W - MARGIN * 2
@@ -191,11 +191,8 @@ export function Materials() {
         </div>
       </div>
 
-      {/* Invisible full-size layer that only drives the lens positions */}
-      <Driver render={driver} />
-
       {MATERIALS.map((m, i) => (
-        <div key={m.name} ref={(el) => (lensRefs.current[i] = el)} className="lab-lens">
+        <div key={m.name} ref={(el) => { lensRefs.current[i] = el }} className="lab-lens">
           <GlassLayer render={lensRender(m)} className="lab-fill" turbulence={!!m.noise} prism={m.dispersion > 0.05} />
           <div className="lab-lens-label">
             <strong>{m.name}</strong>
@@ -206,27 +203,4 @@ export function Materials() {
       <Hint done={tried}>Drag a lens</Hint>
     </div>
   )
-}
-
-/** Runs a render callback every frame with the stage size, without drawing any glass */
-function Driver({ render }: { render: RenderFn }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const renderRef = useRef(render)
-  renderRef.current = render
-  useRefLoop(ref, renderRef)
-  return <div ref={ref} className="lab-fill" style={{ pointerEvents: 'none' }} />
-}
-
-function useRefLoop(ref: React.RefObject<HTMLDivElement | null>, renderRef: React.RefObject<RenderFn>) {
-  useEffect(() => {
-    let raf = 0
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick)
-      const el = ref.current
-      if (!el) return
-      renderRef.current(now / 1000, { width: el.clientWidth, height: el.clientHeight })
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [ref, renderRef])
 }

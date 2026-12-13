@@ -61,20 +61,6 @@ export function SegmentedControl() {
       className="relative flex p-1.5 rounded-full border shadow-md segmented-track select-none max-w-full"
       style={{ height: TRACK_HEIGHT }}
     >
-      {/* Tabs come before the glass in the DOM, so the glass refracts their labels */}
-      {TABS.map((tab, i) => (
-        <button
-          key={tab}
-          role="tab"
-          aria-selected={active === i}
-          onClick={() => setActive(i)}
-          className={`relative px-4 h-full text-sm font-medium rounded-full cursor-pointer transition-colors duration-300 ${
-            active === i ? 'segmented-tab-active' : 'segmented-tab'
-          }`}
-        >
-          {tab}
-        </button>
-      ))}
       {pill.width > 0 && (
         <Vaso
           width={pill.width + stretch}
@@ -94,6 +80,20 @@ export function SegmentedControl() {
           }}
         />
       )}
+      {/* Keep labels above the moving glass so the rim never doubles the text. */}
+      {TABS.map((tab, i) => (
+        <button
+          key={tab}
+          role="tab"
+          aria-selected={active === i}
+          onClick={() => setActive(i)}
+          className={`relative z-10 px-4 h-full text-sm font-medium rounded-full cursor-pointer transition-colors duration-300 ${
+            active === i ? 'segmented-tab-active' : 'segmented-tab'
+          }`}
+        >
+          {tab}
+        </button>
+      ))}
     </div>
   )
 }

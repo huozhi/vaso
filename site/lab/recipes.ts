@@ -32,22 +32,6 @@ export const RECIPES = {
   <Vaso className="search" style={{ position: 'absolute' }} />
 </VasoGroup>`,
   },
-  crystal: {
-    how: 'Each ball is a round <Vaso> with a strong depth. A small physics loop moves the balls with transforms, and on phones the tilt feeds gravity.',
-    filename: 'ball.tsx',
-    code: `import { Vaso } from 'vaso'
-
-<div style={{ transform: \`translate(\${x}px, \${y}px) rotate(\${angle}rad)\` }}>
-  <img src={photo} />
-  <Vaso
-    radius={size / 2}
-    depth={5.5}
-    dispersion={0.9}
-    specular={0.9}
-    style={{ position: 'absolute', inset: 0, borderRadius: '50%' }}
-  />
-</div>`,
-  },
   touch: {
     how: '`pressable` swells the glass and forms a small lens under the finger; `ripple` sends a ring through it from every tap; `light="pointer"` turns the rim towards the cursor. The drag is an ordinary transform on a wrapper.',
     filename: 'player.tsx',
@@ -59,47 +43,17 @@ export const RECIPES = {
   </Vaso>
 </div>`,
   },
-  frosted: {
-    how: 'One toggle drives every glass in the card between clear and frosted: blur goes up, depth comes down, the rim gets brighter.',
-    filename: 'card.tsx',
-    code: `import { Vaso } from 'vaso'
+  merge: (gap: number): Recipe => ({
+    how: 'Wrap both lenses in `VasoGroup`. Move them with CSS and use `smooth` to control how far the glass stretches across the gap.',
+    filename: 'merge.tsx',
+    code: `import { Vaso, VasoGroup } from 'vaso'
 
-// frost animates from 0 (clear) to 1 (frosted)
-const glass = {
-  depth: 2.4 - frost * 1.2,
-  blur: 0.3 + frost * 5.7,
-  specular: 0.5 + frost * 0.4,
-}
-
-<Vaso radius={24} {...glass}>
-  <Clock />
-</Vaso>`,
-  },
-  materials: {
-    how: 'Preview. Each lens comes from the lab engine: the index of refraction and the surface profile shape the displacement map, ice mixes in turbulence and the bubble gets a thin-film rim. A `material` prop is next; until then, depth, blur and dispersion get you close.',
-    filename: 'lens.tsx',
-    code: `import { Vaso } from 'vaso'
-
-// Closest today: shape the lens with depth, blur and dispersion
-<Vaso width={160} height={160} radius={80} depth={2.6} dispersion={1.4} /> // crystal
-<Vaso width={160} height={160} radius={80} depth={1.2} blur={4} />         // ice
-<Vaso width={160} height={160} radius={80} depth={0.8} dispersion={0.2} /> // water`,
-  },
-  adaptive: {
-    how: 'The scroll thumb is a plain <Vaso>. The bars read the lightness of what scrolls under them and flip their ink with two thresholds, so a busy photo never makes them flicker. The bars themselves are a preview.',
-    filename: 'scrollbar.tsx',
-    code: `import { Vaso } from 'vaso'
-
-// Two thresholds: flip only on a clear change
-if (ink === 'dark' && lightness < 0.42) ink = 'light'
-else if (ink === 'light' && lightness > 0.6) ink = 'dark'
-
-<div style={{ position: 'absolute', right: 5, transform: \`translateY(\${y}px)\` }}>
-  <Vaso radius={10} depth={1.6} blur={0.2}>
-    <div className="thumb" data-ink={ink} />
-  </Vaso>
-</div>`,
-  },
+<VasoGroup smooth={36} depth={1.2} specular={1} dispersion={false} blur={0}
+  style={{ display: 'flex', alignItems: 'center' }}>
+  <Vaso radius={999} style={{ width: 112, height: 112 }} />
+  <Vaso radius={999} style={{ width: 80, height: 80, marginLeft: ${gap} }} />
+</VasoGroup>`,
+  }),
   segmented: {
     how: 'The pill is one <Vaso> moved by an underdamped spring. While it travels it stretches toward its target and refracts a little harder, then bounces into place.',
     filename: 'segmented.tsx',
@@ -107,51 +61,28 @@ else if (ink === 'light' && lightness > 0.6) ink = 'dark'
 
 <Vaso
   width={pill.width + stretch}
-  height={36}
-  radius={18}
+  height={52 - Math.min(6, stretch * 0.2)}
+  radius={26}
   depth={1.4 + stretch * 0.04}
-  style={{ position: 'absolute', transform: \`translateX(\${x}px)\` }}
+  blur={0.1}
+  style={{ position: 'absolute', left: pillX,
+    top: -7 + Math.min(3, stretch * 0.1), pointerEvents: 'none' }}
 />`,
   },
-  resizable: {
-    how: 'Width is just a prop. While it keeps changing, vaso stretches the last displacement map instead of drawing a new one, and draws a sharp one once the size settles.',
-    filename: 'resizable.tsx',
-    code: `import { Vaso } from 'vaso'
-
-<Vaso width={width} height={60} depth={0.6} blur={0.6} className="rounded-full" />`,
-  },
-  color: {
-    how: 'A concave lens: negative depth pulls the surrounding colours in instead of magnifying them, so the wheel twists visibly around the rim.',
-    filename: 'picker.tsx',
-    code: `import { Vaso } from 'vaso'
-
-<Vaso width={60} height={60} radius={30} depth={-5} dispersion={1.5} />`,
-  },
-  notification: {
-    how: 'A plain <Vaso> with some blur and a bright rim, slid in and out with a CSS transition. The text stays crisp on top of the glass.',
-    filename: 'toast.tsx',
-    code: `import { Vaso } from 'vaso'
-
-<Vaso radius={18} depth={1.6} blur={1.5} specular={1}>
-  <div className="px-4 py-3">
-    <strong>Build passed</strong>
-    <p>Deployed to production</p>
-  </div>
-</Vaso>`,
-  },
   outset: {
-    how: '`outset` grows the glass past the element without moving anything around it. A number applies to every side; sides win over axes.',
+    how: 'Each `i` occupies the same 16 × 48 px box. With `outset={10}`, the glass extends 10 px on each side, so the M lens measures 36 × 68 px. The layout stays the same.',
     filename: 'outset.tsx',
     code: `import { Vaso } from 'vaso'
 
-<span style={{ position: 'relative' }}>
-  i
-  <Vaso
-    outset={{ x: 20, y: 14, top: 32 }}
-    radius={12}
-    depth={1.6}
+const sizes = { S: 4, M: 10, L: 16, XL: 24 }
+
+<span style={{ position: 'relative', display: 'inline-block',
+  width: 16, font: 'bold 48px/1 Arial', textAlign: 'center' }}>
+  <span style={{ position: 'relative', zIndex: 1 }}>i</span>
+  <Vaso component="span" outset={sizes.M}
+    radius={12} depth={1.6}
     style={{ position: 'absolute', inset: 0 }}
   />
 </span>`,
   },
-} satisfies Record<string, Recipe>
+} satisfies Record<string, Recipe | ((gap: number) => Recipe)>

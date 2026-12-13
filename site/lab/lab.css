@@ -395,27 +395,6 @@
 .lab-touch {
   height: clamp(380px, 40vw, 460px);
 }
-.lab-covers {
-  position: absolute;
-  inset: 0;
-  animation: lab-rise 40s linear infinite;
-}
-@keyframes lab-rise {
-  to { transform: translateY(-50%); }
-}
-.lab-covers-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
-  padding: 5px 10px;
-}
-.lab-covers-grid img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 14px;
-  display: block;
-}
 .lab-card-pos {
   position: absolute;
   left: 50%;
@@ -688,9 +667,6 @@
 }
 
 @media (max-width: 760px) {
-  .lab-covers-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
   .lab-lens-label span {
     display: none;
   }
@@ -721,9 +697,6 @@
 
 /* After the base stage sizes so it can override them */
 @container (max-width: 759px) {
-  .lab-covers-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
   .lab-merge {
     height: 580px;
   }
@@ -773,20 +746,6 @@
   margin: 0 auto;
   text-align: left;
 }
-.demo-how summary {
-  cursor: pointer;
-  width: max-content;
-  list-style: none;
-}
-.demo-how summary::-webkit-details-marker {
-  display: none;
-}
-.demo-how summary::before {
-  content: '+ ';
-}
-.demo-how details[open] summary::before {
-  content: '− ';
-}
 
 /* Dark theme, following the home page's palette: #111827 page, #171f28 panels, light text */
 [data-theme='dark'] .lab-merge {
@@ -826,3 +785,13 @@
 [data-theme='dark'] .lab-adaptive {
   background: linear-gradient(180deg, #1f2937, #171f28);
 }
+
+.lab-notification {
+  border-radius: 18px;
+  background: #10181f66;
+  padding: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: white;
+}
+.lab-notification > span { position: relative; }

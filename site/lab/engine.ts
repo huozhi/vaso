@@ -279,7 +279,7 @@ export class GlassRenderer {
   private region = [0, 0, -1, -1]
   private gl: SpecGL | null | undefined
   private packed = new Float32Array(0)
-  private bmp: Uint8Array | null = null
+  private bmp: Uint8Array<ArrayBuffer> | null = null
   mapScale = 0.5
   specScale = 1
   width = 0

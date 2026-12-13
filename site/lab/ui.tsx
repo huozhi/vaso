@@ -125,15 +125,16 @@ export function useFrame(ref: React.RefObject<HTMLElement | null>, callback: (t:
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    let visible = true
     let raf = 0
-    const io = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { rootMargin: '80px' })
-    io.observe(el)
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick)
-      if (visible) cb.current(now / 1000)
+      cb.current(now / 1000)
     }
-    raf = requestAnimationFrame(tick)
+    const io = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(raf)
+      if (entry.isIntersecting) raf = requestAnimationFrame(tick)
+    }, { rootMargin: '80px' })
+    io.observe(el)
     return () => {
       cancelAnimationFrame(raf)
       io.disconnect()

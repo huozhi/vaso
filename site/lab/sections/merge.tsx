@@ -180,7 +180,7 @@ export function LiquidSearch() {
 
       {/* The bar: a toolbar and a search button that trade places. Their widths transition in CSS; the group
           turns the overlap into one liquid shape */}
-      <VasoGroup className="lab-fill lab-passthrough" smooth={34} depth={1.2} blur={0.3} dispersion={0.3} light="pointer">
+      <VasoGroup className="lab-fill lab-passthrough" smooth={34} depth={1.2} blur={0.3} dispersion={false} light="pointer">
         <div className="lab-bar-row" data-open={open || undefined}>
           <Vaso className="lab-toolbar" style={{ position: 'absolute' }}>
             {/* Content clips inside; clipping the <Vaso> itself would also cut off its rim and shadow */}

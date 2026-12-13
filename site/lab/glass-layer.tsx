@@ -65,7 +65,7 @@ export function GlassLayer({
     const noiseMix = svg.querySelector('[data-role=noise-mix]')
 
     let size = { width: 0, height: 0 }
-    let visible = true
+    let visible = false
     let raf = 0
     let lastMapKey: unknown = Symbol()
     let lastSpecKey: unknown = Symbol()

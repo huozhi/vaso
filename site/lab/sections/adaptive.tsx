@@ -5,16 +5,16 @@ import { sdRoundRect } from '../engine'
 import { Vaso } from 'vaso'
 import { GlassLayer, RenderFn } from '../glass-layer'
 import { PHOTOS } from '../photos'
-import { Hint, useIdle, useTried } from '../ui'
+import { Hint, useFrame, useIdle, useTried } from '../ui'
 
 type Item =
-  | { kind: 'photo'; src: string; caption: string }
+  | { kind: 'photo'; src: string; caption: string; notification?: string }
   | { kind: 'card'; tone: 'light' | 'dark'; title: string; body: string }
 
 const FEED: Item[] = [
-  { kind: 'photo', src: PHOTOS.desert, caption: 'Dunes at noon' },
+  { kind: 'photo', src: '/desert.jpg', caption: 'Dunes at noon' },
   { kind: 'card', tone: 'dark', title: 'Night mode', body: 'Dark page, light ink.' },
-  { kind: 'photo', src: PHOTOS.alpine, caption: 'Alpine lake' },
+  { kind: 'photo', src: '/alpine.jpg', caption: 'Alpine lake', notification: 'Mia added 3 photos to Alps' },
   { kind: 'photo', src: PHOTOS.forest, caption: 'Under the canopy' },
   { kind: 'card', tone: 'light', title: 'Paper white', body: 'Bright page, dark ink.' },
   { kind: 'photo', src: PHOTOS.aurora, caption: 'Aurora' },
@@ -139,53 +139,46 @@ export function AdaptiveInk() {
   }, [])
 
   // Scrolling and luminance sampling run on their own loop; the two glass layers just read the result
-  useEffect(() => {
-    let raf = 0
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick)
-      const s = state.current
-      const t = now / 1000
-      const dt = Math.min(0.05, t - (s.last || t))
-      s.last = t
-      const phone = phoneRef.current
-      if (!phone) return
-      const H = phone.clientHeight
-      if (!s.drag) {
-        if (idle.auto() && !idle.state.current.reduced) s.velocity += (38 - s.velocity) * Math.min(1, dt * 2)
-        else s.velocity *= Math.pow(0.04, dt)
-        s.offset += s.velocity * dt
-      }
-      const offset = ((s.offset % TOTAL) + TOTAL) % TOTAL
-      if (feedRef.current) feedRef.current.style.transform = `translateY(${-offset}px)`
-
-      // Scroll bar: the thumb travels between the two bars
-      const trackTop = NAV_TOP + NAV_H + 10
-      const trackLength = H - TAB_BOTTOM - TAB_H - 10 - trackTop - THUMB_H
-      s.track = { top: trackTop, length: trackLength }
-      const thumbY = trackTop + (offset / TOTAL) * trackLength
-      if (thumbRef.current) thumbRef.current.style.transform = `translateY(${thumbY}px)`
-
-      const spans = [
-        [NAV_TOP, NAV_TOP + NAV_H],
-        [H - TAB_BOTTOM - TAB_H, H - TAB_BOTTOM],
-        [thumbY, thumbY + THUMB_H],
-      ]
-      spans.forEach(([from, to], i) => {
-        const L = luminanceAt(rows.current, offset + from, offset + to)
-        // Separate thresholds in each direction keep a busy backdrop from flickering the ink
-        if (s.ink[i] === 0 && L < 0.42) s.ink[i] = 1
-        else if (s.ink[i] === 1 && L > 0.6) s.ink[i] = 0
-        s.mix[i] += (s.ink[i] - s.mix[i]) * Math.min(1, dt * 8)
-        // Only touch the DOM when the ink actually flips
-        const ink = s.ink[i] ? 'light' : 'dark'
-        if (ink === s.shownInk[i]) return
-        s.shownInk[i] = ink
-        ;[navRef, tabRef, thumbRef][i].current?.setAttribute('data-ink', ink)
-      })
+  useFrame(stageRef, (t) => {
+    const s = state.current
+    const dt = Math.min(0.05, t - (s.last || t))
+    s.last = t
+    const phone = phoneRef.current
+    if (!phone) return
+    const H = phone.clientHeight
+    if (!s.drag) {
+      if (idle.auto() && !idle.state.current.reduced) s.velocity += (38 - s.velocity) * Math.min(1, dt * 2)
+      else s.velocity *= Math.pow(0.04, dt)
+      s.offset += s.velocity * dt
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [])
+    const offset = ((s.offset % TOTAL) + TOTAL) % TOTAL
+    if (feedRef.current) feedRef.current.style.transform = `translateY(${-offset}px)`
+
+    // Scroll bar: the thumb travels between the two bars
+    const trackTop = NAV_TOP + NAV_H + 10
+    const trackLength = H - TAB_BOTTOM - TAB_H - 10 - trackTop - THUMB_H
+    s.track = { top: trackTop, length: trackLength }
+    const thumbY = trackTop + (offset / TOTAL) * trackLength
+    if (thumbRef.current) thumbRef.current.style.transform = `translateY(${thumbY}px)`
+
+    const spans = [
+      [NAV_TOP, NAV_TOP + NAV_H],
+      [H - TAB_BOTTOM - TAB_H, H - TAB_BOTTOM],
+      [thumbY, thumbY + THUMB_H],
+    ]
+    spans.forEach(([from, to], i) => {
+      const L = luminanceAt(rows.current, offset + from, offset + to)
+      // Separate thresholds in each direction keep a busy backdrop from flickering the ink
+      if (s.ink[i] === 0 && L < 0.42) s.ink[i] = 1
+      else if (s.ink[i] === 1 && L > 0.6) s.ink[i] = 0
+      s.mix[i] += (s.ink[i] - s.mix[i]) * Math.min(1, dt * 8)
+      // Only touch the DOM when the ink actually flips
+      const ink = s.ink[i] ? 'light' : 'dark'
+      if (ink === s.shownInk[i]) return
+      s.shownInk[i] = ink
+      ;[navRef, tabRef, thumbRef][i].current?.setAttribute('data-ink', ink)
+    })
+  })
 
   // A capsule filling its layer, inset by the shadow margin
   const barRender = (i: number): RenderFn => (_, { width: W, height: H }) => {
@@ -257,6 +250,12 @@ export function AdaptiveInk() {
               item.kind === 'photo' ? (
                 <figure key={`${copy}-${i}`} style={{ height: PHOTO_H }}>
                   <img src={item.src} alt="" crossOrigin="anonymous" draggable={false} />
+                  {item.notification && (
+                    <Vaso className="lab-notification" radius={18} depth={1.2} blur={3} dispersion={false}
+                      style={{ position: 'absolute', top: 96, left: 18, right: 32 }}>
+                      <span>{item.notification}</span>
+                    </Vaso>
+                  )}
                   <figcaption>{item.caption}</figcaption>
                 </figure>
               ) : (
