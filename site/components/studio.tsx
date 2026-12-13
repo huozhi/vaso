@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Vaso, VasoGroup } from 'vaso'
-import { supportsBackdropRefraction } from 'vaso/core'
 
 const integrationPrompt = `Apply Vaso liquid glass to the existing component I name or select. Inspect the project and its layout first. If I haven't specified a target, suggest up to three components where the live backdrop would make glass useful, then ask which one to change.
 
@@ -41,10 +40,6 @@ export function Scene({ children }: { children: React.ReactNode }) {
   const group = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    // Rebuilding and filtering the backdrop copy on every geometry change
-    // is too costly for an ambient full-width animation.
-    if (!supportsBackdropRefraction()) return
-
     const root = group.current!
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const lenses = Array.from(root.querySelectorAll<HTMLElement>('.lens'))
