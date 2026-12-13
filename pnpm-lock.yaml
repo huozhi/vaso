@@ -188,8 +188,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       devjar:
-        specifier: ^1.3.0
-        version: 1.3.0(react@19.2.1)
+        specifier: ^1.4.1
+        version: 1.4.1(react@19.2.1)
       react:
         specifier: ^19.2.1
         version: 19.2.1
@@ -1121,8 +1121,8 @@ packages:
     resolution: {integrity: sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==}
     engines: {node: '>=0.10.0'}
 
-  devjar@1.3.0:
-    resolution: {integrity: sha512-2qxBfXqWINquD8QmD659XRrYiWF9yw/JSL6kfYZGyE3fXXYC7EaWwSZmx366XCy0pGiufedpAgSe10Tl+BY8iA==}
+  devjar@1.4.1:
+    resolution: {integrity: sha512-pOHEaMyb/fb9poYkuATw6YwLthdEgj3Jn/QpjapVlp52yZKU1nmpTOSNgI1YnzZS8pVuGORJStG1xL8cAx1LMw==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -1954,7 +1954,7 @@ snapshots:
 
   deepmerge@4.3.1: {}
 
-  devjar@1.3.0(react@19.2.1):
+  devjar@1.4.1(react@19.2.1):
     dependencies:
       es-module-lexer: 3.0.4
       katex: 0.19.1
