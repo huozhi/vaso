@@ -30,6 +30,15 @@ const RIM_INSET = 1.5
 // snaps to, so a moving glass only rewrites the filter now and then
 const FRAME_PADDING = 32
 const FRAME_STEP = 64
+// WebKit runs the copy's SVG filter on the CPU, over the whole frame, every time anything in it changes. A large copy
+// that changes every frame (a drifting or dragged lens over a photo) can't keep up at device resolution, so while it
+// moves it's filtered at a lower one: at most this many device pixels, at no less than the lowest of these
+// resolutions, back to full resolution once it rests
+const MOVING_PIXEL_BUDGET = 1_000_000
+const MOVING_RESOLUTIONS = [1, 0.75, 0.5]
+// Changes this close together are motion, and this long without one is rest, in ms
+const MOTION_GAP = 100
+const REST_DELAY = 250
 // Minimum time between re-clones while the source keeps changing (transitions, typing, ...)
 const RECLONE_INTERVAL = 100
 // Video mirrors are drawn at device resolution, capped to keep large glasses cheap
@@ -591,6 +600,11 @@ function createBackdropCopy(glass: Glass) {
     glass.layer.prepend(frame)
   }
   let appliedFrame = ''
+  // Lowered resolution while a large copy moves (see MOVING_PIXEL_BUDGET), and what tells motion from rest
+  let resolution = 1
+  let framePixels = 0
+  let lastChange = -Infinity
+  let moving = false
   // React rewrites the filter when the glass's settings change, which needs converting again
   const filterObserver = new MutationObserver(() => (appliedFrame = ''))
   if (glass.filter) {
@@ -655,6 +669,8 @@ function createBackdropCopy(glass: Glass) {
     filterObserver.disconnect()
     visibilityObserver?.disconnect()
     frame?.remove()
+    moving = false
+    applyResolution()
     active?.root.remove()
     pending?.root.remove()
     own?.remove()
@@ -708,7 +724,7 @@ function createBackdropCopy(glass: Glass) {
     const y = (sourceRect.top - containerRect.top) / scale / zoom
     const size = `${clone.source.offsetWidth},${clone.source.offsetHeight},${zoom}`
     const next = `${x},${y},${size}`
-    if (next === clone.applied) return
+    if (next === clone.applied) return false
     if (!clone.applied?.endsWith(size)) clone.extent = undefined
     clone.applied = next
     clone.offset = { x: x * zoom, y: y * zoom }
@@ -719,6 +735,7 @@ function createBackdropCopy(glass: Glass) {
       height: `${clone.source.offsetHeight}px`,
       zoom: zoom === 1 ? '' : String(zoom),
     })
+    return true
   }
 
   const buildOwn = (now: number) => {
@@ -754,13 +771,14 @@ function createBackdropCopy(glass: Glass) {
       domChanged = true
     }
 
-    align(active, containerRect, scale)
+    let changed = align(active, containerRect, scale)
     if (own) {
       const wrapperRect = glass.wrapper.getBoundingClientRect()
       const x = (wrapperRect.left - containerRect.left) / scale
       const y = (wrapperRect.top - containerRect.top) / scale
       const next = `${x},${y},${glass.wrapper.offsetWidth},${glass.wrapper.offsetHeight}`
       if (next !== ownApplied) {
+        changed = true
         ownApplied = next
         ownOffset = { x, y }
         ownExtent = undefined
@@ -773,13 +791,40 @@ function createBackdropCopy(glass: Glass) {
       }
     }
     if (pending) align(pending, containerRect, scale)
-    applyFrame(width, height, scale)
+    if (applyFrame(width, height, scale)) changed = true
+    if (changed) noteChange(scale)
+  }
+
+  // Two changes in a row make a moving copy, which a large one follows at a lower resolution until it rests
+  const noteChange = (scale: number) => {
+    if (!frame) return
+    const now = performance.now()
+    moving = now - lastChange < MOTION_GAP
+    lastChange = now
+    if (moving) applyResolution(scale)
+  }
+
+  // Lays the filtered layer out at a fraction of its size and scales it back up, so WebKit filters fewer pixels.
+  // Everything inside is placed in the layer's own pixels, so the copy, frame and filter line up the same either way
+  const applyResolution = (scale = 1) => {
+    let next = 1
+    if (moving) {
+      const pixels = framePixels * (window.devicePixelRatio || 1) ** 2 * scale ** 2
+      next = MOVING_RESOLUTIONS.find((level) => pixels * level ** 2 <= MOVING_PIXEL_BUDGET) ?? MOVING_RESOLUTIONS[MOVING_RESOLUTIONS.length - 1]
+    }
+    if (next === resolution) return
+    resolution = next
+    Object.assign(glass.layer.style, {
+      zoom: next === 1 ? '' : String(next),
+      transformOrigin: next === 1 ? '' : '0 0',
+      transform: next === 1 ? '' : `scale(${1 / next})`,
+    })
   }
 
   // Sizes the frame to the copy and writes the filter in fractions of it: each primitive covers the glass's part of
   // the frame, the map's axes are rescaled for the frame's aspect ratio, and pixel scales become frame units
   const applyFrame = (width: number, height: number, scale: number) => {
-    if (!frame || !glass.filter) return
+    if (!frame || !glass.filter) return false
     let left = 0
     let top = 0
     let right = width
@@ -801,10 +846,11 @@ function createBackdropCopy(glass: Glass) {
 
     const area = glass.area?.() ?? { x: 0, y: 0, width, height }
     const next = `${left},${top},${right},${bottom},${width},${height},${area.x},${area.y},${area.width},${area.height}`
-    if (next === appliedFrame) return
+    if (next === appliedFrame) return false
     appliedFrame = next
     const frameWidth = right - left
     const frameHeight = bottom - top
+    framePixels = frameWidth * frameHeight
     Object.assign(frame.style, { left: `${left}px`, top: `${top}px`, width: `${frameWidth}px`, height: `${frameHeight}px` })
 
     for (const primitive of glass.filter.querySelectorAll(`[${FRAME_ATTRIBUTE}]`)) {
@@ -824,6 +870,7 @@ function createBackdropCopy(glass: Glass) {
     for (const map of glass.filter.querySelectorAll(`[${FRAME_SCALE_ATTRIBUTE}]`)) {
       map.setAttribute('scale', String(Number(map.getAttribute(FRAME_SCALE_ATTRIBUTE)) / shorter))
     }
+    return true
   }
 
   // Scripts often move glass after the shared frame callback has already aligned it (React commits pointer
@@ -872,6 +919,10 @@ function createBackdropCopy(glass: Glass) {
     }
     syncMedia(active.media)
     if (pending) syncMedia(pending.media)
+    if (moving && performance.now() - lastChange > REST_DELAY) {
+      moving = false
+      applyResolution()
+    }
   }
 
   // Style changes can reveal backgrounds (or hide them) without touching the DOM, so re-pick the source
