@@ -1,9 +1,10 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   createGlass,
   createGlassGroup,
+  glassRootStyle,
   initialGlassStyle,
   type Glass,
   type GlassGroup,
@@ -12,21 +13,55 @@ import {
   type GroupMember,
   type Light,
   type Outset,
+  type Tone,
+  toneStyle,
+  type Variant,
 } from './core'
 
-export type { Light, Outset } from './core'
+export type { Light, Outset, Tone, Variant } from './core'
 
-// Our own ref plus the caller's, so `ref` on <Vaso> and <VasoGroup> reaches the root element
-function useMergedRef(own: React.MutableRefObject<HTMLElement | null>, forwarded: React.ForwardedRef<HTMLElement>) {
-  const forwardedRef = useRef(forwarded)
-  forwardedRef.current = forwarded
+type AnyProps = Record<string, any>
+
+const setRef = (ref: React.Ref<HTMLElement> | undefined, node: HTMLElement | null) => {
+  if (typeof ref === 'function') return ref(node)
+  if (ref) (ref as React.MutableRefObject<HTMLElement | null>).current = node
+}
+
+// Our own ref plus the callers', so `ref` on <Vaso>, <VasoGroup> and an `asChild` child all reach the root element. The
+// callback never changes, so a caller's inline ref function doesn't detach the element on every render
+function useMergedRef(own: React.MutableRefObject<HTMLElement | null>, ...refs: (React.Ref<HTMLElement> | undefined)[]) {
+  const latest = useRef(refs)
+  latest.current = refs
   const [merged] = useState(() => (node: HTMLElement | null) => {
     own.current = node
-    const target = forwardedRef.current
-    if (typeof target === 'function') target(node)
-    else if (target) target.current = node
+    for (const ref of latest.current) setRef(ref, node)
   })
   return merged
+}
+
+// `asChild`: the glass's props merged into the child's own. The child's win, except that styles and classes add up and
+// both event handlers run, the child's first
+function mergeProps(ours: AnyProps, theirs: AnyProps) {
+  const merged: AnyProps = { ...ours, ...theirs }
+  for (const name of Object.keys(ours)) {
+    const a = ours[name]
+    const b = theirs[name]
+    if (name === 'style') merged.style = { ...a, ...b }
+    else if (name === 'className') merged.className = [a, b].filter(Boolean).join(' ')
+    else if (/^on[A-Z]/.test(name) && typeof a === 'function' && typeof b === 'function') {
+      merged[name] = (...args: unknown[]) => {
+        const result = b(...args)
+        a(...args)
+        return result
+      }
+    }
+  }
+  return merged
+}
+
+// The child's own ref: a prop since React 19, a field of the element before
+function childRef(child: React.ReactElement): React.Ref<HTMLElement> | undefined {
+  return parseInt(React.version, 10) >= 19 ? (child.props as AnyProps).ref : (child as unknown as { ref?: React.Ref<HTMLElement> }).ref
 }
 
 // The group a <Vaso> belongs to, if it sits inside a <VasoGroup>
@@ -40,8 +75,27 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    */
   component?: string | React.ComponentType<React.HTMLAttributes<Element>>
 
-  /** The content to be rendered inside the glass effect */
+  /** Turn the only child into the glass instead of wrapping it in another element: `<Vaso asChild><button>…`. The
+   * child needs to take `ref`, `style` and `children`, as DOM elements and most components do. `component` is ignored
+   * @default false
+   */
+  asChild?: boolean
+
+  /** Content on top of the glass */
   children?: React.ReactNode
+
+  /** A starting point for `depth`, `blur`, `dispersion` and `specular`: `control` for buttons and toolbars, `panel`
+   * for cards, menus and dialogs, `lens` for magnifiers. Any of those props wins over the variant's
+   */
+  variant?: Variant
+
+  /** A color laid over the glass. Any CSS color, usually with some transparency, e.g. `rgb(0 90 255 / 0.25)` */
+  tint?: string
+
+  /** Shade the glass and set the text color to match, so text reads over any backdrop: `dark` is smoky glass with white
+   * text, `light` is milky glass with black text. `tint` replaces the shade, `style.color` the text color
+   */
+  tone?: Tone
 
   /** Explicit width of the glass element in pixels
    * @default auto-calculated from content
@@ -106,10 +160,23 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 
   /** Send a ripple through the glass from every tap. Off when the visitor prefers reduced motion */
   ripple?: boolean
+
+  /** Stretch like a drop while the glass moves, whatever moves it: CSS, a drag, an animation library. A number scales
+   * the effect, 1 being `true`. Off when the visitor prefers reduced motion
+   * @default false
+   */
+  elastic?: boolean | number
+
+  /** Grow the glass in when it mounts, and dissolve it while it has `data-state="closed"` (set by Radix) or
+   * `data-closed` (set by Base UI). Only fades when the visitor prefers reduced motion
+   * @default false
+   */
+  appear?: boolean
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
-const GROUP_OWNED = ['width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'pressable', 'ripple'] as const
+const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone', 'appear'] as const
+const UNSUPPORTED_IN_GROUP: readonly string[] = ['width', 'height', 'appear']
 const warned = new Set<string>()
 function warnGroupOwned(props: VasoProps) {
   const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV
@@ -119,7 +186,7 @@ function warnGroupOwned(props: VasoProps) {
     warned.add(key)
     console.warn(
       `vaso: \`${key}\` on a <Vaso> inside a <VasoGroup> is ignored; the group draws its members' glass. ` +
-        (key === 'pressable' || key === 'ripple' || key === 'width' || key === 'height'
+        (UNSUPPORTED_IN_GROUP.includes(key)
           ? 'Groups don\'t support it yet.'
           : `Set it on the <VasoGroup> instead.`),
     )
@@ -129,29 +196,9 @@ function warnGroupOwned(props: VasoProps) {
 const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) {
   const {
     component: WrapComponent = 'div',
+    asChild,
     children,
-    width,
-    height,
-    outset,
-    px,
-    py,
-    radius,
-    depth = 0,
-    blur = 0.1,
-    dispersion = 0.5,
-    specular = 0.5,
-    light,
-    pressable,
-    ripple,
-    style,
-    ...htmlProps
-  } = props
-  const id = `vaso-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const rootRef = useRef<HTMLElement>(null)
-  const glassRef = useRef<Glass | null>(null)
-  const memberRef = useRef<GroupMember | null>(null)
-  const group = useContext(GroupContext)
-  const options: GlassOptions = {
+    variant,
     width,
     height,
     outset,
@@ -163,21 +210,67 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     dispersion,
     specular,
     light,
+    tint,
+    tone,
     pressable,
     ripple,
+    elastic,
+    appear,
+    style,
+    ...htmlProps
+  } = props
+  const id = `vaso-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const rootRef = useRef<HTMLElement>(null)
+  const glassRef = useRef<Glass | null>(null)
+  const memberRef = useRef<GroupMember | null>(null)
+  const group = useContext(GroupContext)
+  // Defaults live in core, where a variant can come before them
+  const options: GlassOptions = {
+    variant,
+    width,
+    height,
+    outset,
+    px,
+    py,
+    radius,
+    depth,
+    blur,
+    dispersion,
+    specular,
+    light,
+    tint,
+    tone,
+    pressable,
+    ripple,
+    elastic,
+    appear,
   }
+  const memberOptions = { outset, px, py, radius, pressable, ripple, elastic }
+  const child = asChild ? React.Children.only(children) : null
+  const slot = isValidElement<AnyProps>(child) ? child : null
+  if (asChild && !slot) throw new Error('vaso: `asChild` needs a single element as its child.')
+  const slotRef = slot ? childRef(slot) : undefined
+  // Whether the caller placed the glass with an inline style, which is left alone
+  const positioned = (slot?.props.style ?? {}).position !== undefined || style?.position !== undefined
+
   // What the server renders and the first paint shows: frosted glass with its rim. After mount the glass layer
   // belongs to vaso/core, so this style object never changes and React never writes to it again
   const [layerStyle] = useState(() => initialGlassStyle(options) as React.CSSProperties)
 
   useIsomorphicLayoutEffect(() => {
     const root = rootRef.current!
+    // The inline position is for the server's HTML, where nobody can tell what the page's CSS says. Here we can: a class
+    // that positions the glass (`fixed`, `absolute`) wins, and only a static root needs ours
+    if (!positioned) {
+      root.style.position = ''
+      if (getComputedStyle(root).position === 'static') root.style.position = glassRootStyle.position
+    }
     if (group) {
       warnGroupOwned(props)
       // Inside a group the group draws the glass; this element only lends it its shape
       const layer = root.querySelector<HTMLElement>(':scope > [data-vaso]')
       if (layer) layer.style.display = 'none'
-      const member = group.add(root, { outset, px, py, radius })
+      const member = group.add(root, memberOptions)
       memberRef.current = member
       return () => {
         member.remove()
@@ -196,18 +289,21 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
   // Every render: update() compares and only touches what changed
   useIsomorphicLayoutEffect(() => {
     glassRef.current?.update(options)
-    memberRef.current?.update({ outset, px, py, radius })
+    memberRef.current?.update(memberOptions)
   })
 
+  const rootProps = {
+    ...htmlProps,
+    'data-vaso-root': '',
+    style: { ...glassRootStyle, ...toneStyle(tone), ...style },
+    ref: useMergedRef(rootRef, ref, slotRef),
+  }
+  // Always a <span>, whatever the root is: a copy of the root's own element would nest a button in a button
+  const layer = <span aria-hidden="true" data-vaso={id} style={layerStyle} />
+  if (slot) return cloneElement(slot, { ...mergeProps(rootProps, slot.props), ref: rootProps.ref }, layer, slot.props.children)
   return (
-    <WrapComponent
-      {...htmlProps}
-      data-vaso-root=""
-      style={{ position: 'relative', ...style }}
-      // @ts-expect-error: dynamic ref assignment, improve this ref type later
-      ref={useMergedRef(rootRef, ref)}
-    >
-      <WrapComponent data-vaso={id} style={layerStyle} />
+    <WrapComponent {...rootProps}>
+      {layer}
       {children}
     </WrapComponent>
   )
@@ -231,18 +327,21 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
   component: WrapComponent = 'div',
   children,
   smooth,
+  variant,
   depth,
   blur,
   dispersion,
   specular,
   light,
+  tint,
+  tone,
   overflow,
   style,
   ...htmlProps
 }, ref) {
   const rootRef = useRef<HTMLElement>(null)
   const [group, setGroup] = useState<GlassGroup | null>(null)
-  const options: GlassGroupOptions = { smooth, depth, blur, dispersion, specular, light, overflow }
+  const options: GlassGroupOptions = { smooth, variant, depth, blur, dispersion, specular, light, tint, tone, overflow }
 
   useIsomorphicLayoutEffect(() => {
     const created = createGlassGroup(rootRef.current!, options)
@@ -261,7 +360,7 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
     <WrapComponent
       {...htmlProps}
       // No inline position: core makes the root relative only if CSS left it static, so classes still work
-      style={style}
+      style={{ isolation: glassRootStyle.isolation, ...toneStyle(tone), ...style }}
       // @ts-expect-error: dynamic ref assignment, improve this ref type later
       ref={useMergedRef(rootRef, ref)}
     >

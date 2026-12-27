@@ -29,8 +29,8 @@ import { Vaso } from 'vaso'
 
 function App() {
   return (
-    <Vaso radius={16} depth={1.2} blur={0.5} outset={12}>
-      <p>This text sits under a liquid glass</p>
+    <Vaso variant="control" radius={16} outset={12}>
+      <p>This text sits on liquid glass</p>
     </Vaso>
   )
 }
@@ -42,8 +42,10 @@ function App() {
 
 | Prop | Type | Default | Range | Description |
 |------|------|---------|-------|-------------|
-| `children` | `React.ReactNode` | - | - | Content rendered on top of the glass. Without children, set `width` and `height` to size the glass |
+| `variant` | `'control' \| 'panel' \| 'lens'` | - | - | A starting point for `depth`, `blur`, `dispersion` and `specular`: buttons and toolbars, cards and dialogs, or magnifiers. Any of those props wins over it |
+| `children` | `React.ReactNode` | - | - | Content rendered on top of the glass, always sharp. Without children, set `width` and `height` to size the glass |
 | `component` | `string \| React.ComponentType` | `'div'` | - | The element or component to render as the glass root, e.g. `'span'` for inline glass |
+| `asChild` | `boolean` | `false` | - | Turn the only child into the glass instead of wrapping it in another element |
 | `width` | `number` | `undefined` | - | Explicit width of the glass element (overrides child element size) |
 | `height` | `number` | `undefined` | - | Explicit height of the glass element (overrides child element size) |
 | `outset` | `number \| { x, y, top, right, bottom, left }` | `0` | - | Extends the glass beyond the element without affecting layout. A number applies to every side; sides take precedence over axes |
@@ -54,10 +56,17 @@ function App() {
 | `dispersion` | `number \| false` | `0.5` | `0-3.0` | Spectral (rainbow) dispersion along the refracting edge, like Figma's glass. Scales with the glass size and fades out as `depth` approaches 0 |
 | `specular` | `number \| false` | `0.5` | `0-1.0` | Intensity of the specular rim highlight |
 | `light` | `number \| 'pointer'` | top left | `0-360` | Where the light comes from: an angle in degrees (0 above, 90 right), or `'pointer'` to follow the cursor |
-| `pressable` | `boolean` | `false` | - | Swell under a press, with a small lens forming under the finger. Settles without overshoot with reduced motion |
+| `tint` | `string` | - | - | A color laid over the glass. Any CSS color, variables included, usually with some transparency |
+| `tone` | `'light' \| 'dark'` | - | - | Shades the glass and sets the text color to match, at a contrast of 4.5:1 or more over any backdrop. `dark` is smoky glass with white text. `tint` replaces the shade, `style.color` the text color |
+| `pressable` | `boolean` | `false` | - | Swell under a press or the Space and Enter keys, with a small lens forming under the finger. Settles without overshoot with reduced motion |
 | `ripple` | `boolean` | `false` | - | Send a ripple through the glass from every tap. Off with reduced motion |
+| `elastic` | `boolean \| number` | `false` | - | Stretch like a drop while the glass moves, whatever moves it. A number scales the effect. Off with reduced motion |
+| `appear` | `boolean` | `false` | - | Grow the glass in on mount, and dissolve it while it has `data-state="closed"` (Radix) or `data-closed` (Base UI). Only fades with reduced motion |
 
 `<Vaso>` forwards `ref` to its root element.
+
+With `prefers-reduced-transparency`, glass that carries content stops refracting and frosts over. Glass without content
+of its own, like a lens, stays clear.
 
 ### `<VasoGroup>`
 
@@ -68,10 +77,10 @@ group follows them every frame.
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `smooth` | `number` | `24` | Width of the liquid neck between members, in px. `0` joins them without blending |
-| `depth`, `blur`, `dispersion`, `specular`, `light` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
+| `variant`, `depth`, `blur`, `dispersion`, `specular`, `light`, `tint`, `tone` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
-Members keep their own `outset` and `radius`; the group's props decide how the glass looks. The other glass props (`depth`, `blur`, `light`, ...) belong on the group, and members don't support `pressable` or `ripple` yet; setting them on a member logs a warning in development. In Safari and Firefox the
+Members keep their own `outset`, `radius`, `pressable`, `ripple` and `elastic`; a ripple runs on into the members it has merged with. The group's props decide how the glass looks, so the other glass props (`depth`, `blur`, `tint`, ...) belong on the group; setting them on a member logs a warning in development. In Safari and Firefox the
 group refracts a copy of the backdrop, like a single `<Vaso>` does there.
 
 ### Browser Support
@@ -106,7 +115,8 @@ const member = group.add(document.querySelector('.search-button'))
 member.remove()
 ```
 
-Options are the props above, without `component` and `children`. `createGlassGroup` works in every browser, with the same backdrop copy as `createGlass` in Safari and Firefox. The element's own content stays on top of
+Options are the props above, without `component`, `asChild` and `children`. `tone` only shades the glass here; `toneStyle(tone)`
+returns the matching text styles. `createGlassGroup` works in every browser, with the same backdrop copy as `createGlass` in Safari and Firefox. The element's own content stays on top of
 the glass.
 
 ## Examples
@@ -118,6 +128,17 @@ The glass sizes itself to its children. `outset` lets it reach past them without
 ```tsx
 <Vaso radius={24} depth={1.2} blur={0.5} dispersion={0.6} outset={{ x: 8, y: 4 }}>
   <button>Share</button>
+</Vaso>
+```
+
+### The element itself
+
+`asChild` makes the glass out of your own element or component, so there's no extra wrapper to style. The child has to
+take `ref`, `style` and `children`, which DOM elements and shadcn/ui components do.
+
+```tsx
+<Vaso asChild variant="control" pressable>
+  <button onClick={share}>Share</button>
 </Vaso>
 ```
 
@@ -177,12 +198,37 @@ Members that touch melt into one shape. Here a button sits beside a bar; widen i
 
 ### Frosted panel
 
-A high `blur` with a bright rim reads as frosted glass.
+A high `blur` with a bright rim reads as frosted glass. `tone` keeps the text readable whatever is behind it.
 
 ```tsx
-<Vaso radius={20} depth={0.3} blur={6} specular={0.9}>
+<Vaso variant="panel" tone="dark" radius={20}>
   <div className="p-4">Settings</div>
 </Vaso>
+```
+
+### Glass that moves
+
+`elastic` glass follows its own position, so any motion stretches it.
+
+```tsx
+<Vaso elastic variant="control" style={{ transform: `translateX(${x}px)`, transition: 'transform 0.4s' }} />
+```
+
+### Dialogs and menus
+
+`appear` grows the glass in and out. Use it instead of fading the glass element: an `opacity` below 1 on the glass or
+an ancestor hides the page from it, so the glass goes blank until the fade ends.
+
+```tsx
+<Dialog.Content asChild>
+  <Vaso className="dialog" variant="panel" tone="light" appear>…</Vaso>
+</Dialog.Content>
+```
+
+```css
+/* Radix and Base UI remove the dialog once its own CSS animation ends; this one only keeps it around that long */
+.dialog[data-state='closed'], .dialog[data-closed] { animation: hold 0.3s }
+@keyframes hold { to { --hold: 1 } }
 ```
 
 ## Development

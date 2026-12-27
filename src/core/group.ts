@@ -19,12 +19,19 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
+import { createElastic, elasticAmount, type Elastic } from './elastic'
+import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
-import { BEZEL_RATIO, type Outset, REFRACTION, resolveOutset } from './optics'
+import { parseColor, tintOf, type Tone, type Variant, withVariant } from './look'
+import { BEZEL_RATIO, cornerRadius, type MapEffect, type Outset, REFRACTION, resolveOutset } from './optics'
+import { carriesContent, prefersReducedTransparency, REDUCED_TRANSPARENCY_BLUR } from './preferences'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
+import { createTouch, pressLens, PRESS_SWELL, type Touch } from './touch'
 
 export type GlassGroupOptions = {
+  /** A starting point for the settings below: `control`, `panel` or `lens`. Settings passed alongside win over it */
+  variant?: Variant
   /** Width of the liquid neck between members, in px. 0 joins them without blending. Default 24 */
   smooth?: number
   /** Refraction strength at the bezel, -5 to 5. Default 1 */
@@ -37,6 +44,11 @@ export type GlassGroupOptions = {
   specular?: number | false
   /** Where the light comes from: an angle in degrees (0 above, 90 right) or 'pointer'. Default top left */
   light?: Light
+  /** A color laid over the glass. Any CSS color, usually with some transparency */
+  tint?: string
+  /** Shade the glass so text reads on it over any backdrop: `dark` for light text, `light` for dark text. `tint`
+   * replaces the shade */
+  tone?: Tone
   /** How far past the group's box members may reach and still be glass, in px. Default 64 */
   overflow?: number
 }
@@ -50,6 +62,12 @@ export type GroupMemberOptions = {
   py?: number
   /** Corner radius in px. Defaults to the element's computed `border-radius` */
   radius?: number
+  /** Swell under a press, with a small lens forming under the finger */
+  pressable?: boolean
+  /** Send a ripple through the group's glass from every tap on this member */
+  ripple?: boolean
+  /** Stretch like a drop while the member moves. A number scales the effect, 1 being `true` */
+  elastic?: boolean | number
 }
 
 export type GroupMember = {
@@ -66,22 +84,33 @@ export type GlassGroup = {
   destroy(): void
 }
 
-type Member = { sides: { top: number; right: number; bottom: number; left: number }; radius?: number }
+type MemberSettings = {
+  sides: { top: number; right: number; bottom: number; left: number }
+  radius?: number
+  pressable: boolean
+  ripple: boolean
+  elastic: number
+}
+type Member = { settings: MemberSettings; touch: Touch; stretch: Elastic; rect: RoundRect | null }
 
 // Filter regions snap to this grid so moving members don't rewrite the filter every frame
 const REGION_STEP = 32
 let groupCount = 0
 
-const memberSettings = (options: GroupMemberOptions = {}): Member => ({
+const memberSettings = (options: GroupMemberOptions = {}): MemberSettings => ({
   sides: resolveOutset(options.outset, options.px, options.py),
   radius: options.radius,
+  pressable: options.pressable ?? false,
+  ripple: options.ripple ?? false,
+  elastic: elasticAmount(options.elastic),
 })
 
 export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions = {}): GlassGroup {
-  let current: GlassGroupOptions = { ...options }
+  let given: GlassGroupOptions = { ...options }
+  let current = withVariant(given)
   const id = `vaso-group-${++groupCount}`
   root.setAttribute('data-vaso-group', id)
-  if (getComputedStyle(root).position === 'static') root.style.position = 'relative'
+  prepareRoot(root)
 
   const overflow = () => current.overflow ?? 64
 
@@ -89,11 +118,12 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   const layer = document.createElement('span')
   layer.setAttribute('aria-hidden', 'true')
   layer.setAttribute('data-vaso-group-layer', '')
-  Object.assign(layer.style, { position: 'absolute', pointerEvents: 'none', userSelect: 'none' })
+  // Behind the content like a single glass's layer, with the rim canvas on top of it (see GLASS_ROOT_STYLE)
+  Object.assign(layer.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none', userSelect: 'none' })
   // Rim, sheen and shadow, shaded on the GPU from the same field
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
-  Object.assign(canvas.style, { position: 'absolute', pointerEvents: 'none' })
+  Object.assign(canvas.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none' })
 
   const { svg, filter } = createFilter(id)
   setAttributes(filter, { filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' })
@@ -199,35 +229,59 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     shaded = null
   }
 
-  const measure = (origin: DOMRect) => {
+  const measure = (origin: DOMRect, elapsed: number) => {
     const next: RoundRect[] = []
     for (const [el, member] of members) {
+      const { settings, stretch, touch } = member
       const box = el.getBoundingClientRect()
-      if (!box.width && !box.height) continue
-      const { top, right, bottom, left } = member.sides
+      member.rect = null
+      if (!box.width && !box.height) {
+        stretch.reset()
+        continue
+      }
+      let { top, right, bottom, left } = settings.sides
+      if (settings.elastic) {
+        // Positions within the group, so scrolling the page or moving the whole group stretches nothing
+        const at = { left: box.left - origin.left, top: box.top - origin.top, right: box.right - origin.left, bottom: box.bottom - origin.top }
+        stretch.step(at, settings.elastic, elapsed)
+        if (stretch.moving()) {
+          const tail = stretch.edges(box.width, box.height)
+          top += tail.top
+          right += tail.right
+          bottom += tail.bottom
+          left += tail.left
+        }
+      }
       const width = box.width + left + right
       const height = box.height + top + bottom
-      const css = member.radius ?? (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0)
-      next.push({
+      const limit = Math.min(width, height) / 2
+      const swell = 1 + PRESS_SWELL * touch.value()
+      const rect = {
         x: box.left - origin.left - left + width / 2,
         y: box.top - origin.top - top + height / 2,
-        width,
-        height,
-        radius: Math.min(css, width / 2, height / 2),
-      })
+        width: width * swell,
+        height: height * swell,
+        radius: Math.min(settings.radius ?? cornerRadius(getComputedStyle(el), width, height), limit) * swell,
+      }
+      member.rect = rect
+      next.push(rect)
     }
     return next
   }
 
+  // With reduced transparency, a group whose members carry content frosts over (see REDUCED_TRANSPARENCY_BLUR)
+  const isFrosted = () => prefersReducedTransparency() && [...members.keys()].some((el) => carriesContent(el, [el.querySelector(`:scope > [${GLASS_LAYER_ATTRIBUTE}]`)]))
+
   const writeFilter = () => {
-    const depth = current.depth ?? 1
-    const blur = current.blur ?? 0.1
+    const frosted = isFrosted()
+    const depth = frosted ? 0 : current.depth ?? 1
+    const blur = frosted ? Math.max(current.blur ?? 0, REDUCED_TRANSPARENCY_BLUR) : current.blur ?? 0.1
     // The map stores unit vectors, so double the scale to reach the full offset (as a single glass does)
     const scale = 2 * depth * bezel * REFRACTION
     const { spread, spectrum } = dispersionBands({
       bezel,
       depth,
-      dispersion: current.dispersion ?? 0.5,
+      dispersion: frosted ? false : current.dispersion ?? 0.5,
       shorterSide: rects.length ? Math.min(...rects.map((r) => Math.min(r.width, r.height))) : 0,
       copy: copyMode,
     })
@@ -269,7 +323,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
         container: layer,
         layer: copyLayer,
         filter: framed ? filter : null,
-        ownContent: false,
+        ownBox: false,
         bounds: membersBounds,
         area: framed ? () => area : undefined,
       })
@@ -288,19 +342,44 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     return new DOMRect(origin.left + x0, origin.top + y0, x1 - x0, y1 - y0)
   }
 
-  const look = (): Look => {
-    const specular = current.specular ?? 0.5
-    const s = specular === false ? 0 : Math.min(Math.max(specular, 0), 1)
-    return { tint: 0.06, rim: 0.35 + s * 1.1, glow: 0.4 * s, shadow: 0.2, sheen: 0.25 * s, rimWidth: 1.4 }
+  // The tint as numbers for WebGL. The browser resolves it on the canvas, so variables, `currentColor` and theme
+  // changes work like anywhere else in CSS
+  const resolveTint = () => {
+    const tint = tintOf(current)
+    if (canvas.style.color !== (tint ?? '')) canvas.style.color = tint ?? ''
+    return canvas.style.color ? getComputedStyle(canvas).color : ''
   }
 
-  const tick = () => {
+  const look = (tint: string): Look => {
+    const color = tint ? parseColor(tint) : null
+    const specular = current.specular ?? 0.5
+    const s = specular === false ? 0 : Math.min(Math.max(specular, 0), 1)
+    return { tint: color ? color[3] : 0.06, tintColor: color ? [color[0], color[1], color[2]] : undefined, rim: 0.35 + s * 1.1, glow: 0.4 * s, shadow: 0.2, sheen: 0.25 * s, rimWidth: 1.4 }
+  }
+
+  let lastTick = 0
+  const tick = (now: number) => {
     raf = requestAnimationFrame(tick)
-    if (!visible || destroyed) return
+    if (destroyed) return
+    if (!visible) {
+      lastTick = 0
+      return
+    }
+    const t = now / 1000
+    const elapsed = lastTick ? t - lastTick : 0
+    if (!lastTick) for (const { stretch } of members.values()) stretch.reset()
+    lastTick = t
     resize()
     if (!size.width || !size.height) return
     const origin = layer.getBoundingClientRect()
-    rects = measure(origin)
+    let touched = false
+    for (const { touch } of members.values()) {
+      if (!touch.active()) continue
+      touch.step(t, Math.min(0.05, elapsed))
+      // Once more after it settles, to draw the glass at rest
+      touched = true
+    }
+    rects = measure(origin, elapsed)
 
     const nextShape = rects.map((r) => `${r.x.toFixed(1)},${r.y.toFixed(1)},${r.width.toFixed(1)},${r.height.toFixed(1)},${r.radius.toFixed(1)}`).join(';') + `|${current.smooth ?? 24}`
     const light = lightPoint(current.light, origin, size.width, size.height)
@@ -309,9 +388,10 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     const lx = light.x - size.width / 2
     const ly = light.y - size.height / 2
     const lightKey = `${Math.round((Math.atan2(ly, lx) * 180) / Math.PI / 2)},${Math.round(Math.log2(Math.hypot(lx, ly) + 1) * 3)}`
-    const nextShade = `${nextShape}|${lightKey}|${specular}`
+    const tint = resolveTint()
+    const nextShade = `${nextShape}|${lightKey}|${specular}|${tint}`
 
-    if (nextShape !== shapeKey) {
+    if (nextShape !== shapeKey || touched) {
       shapeKey = nextShape
       bezel = rects.length ? Math.max(1, Math.min(...rects.map((r) => (Math.min(r.width, r.height) / 2) * BEZEL_RATIO))) : 1
       field.sample(rects, current.smooth ?? 24)
@@ -343,7 +423,12 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
         nextArea = { x: 0, y: 0, width: size.width / field.cols, height: size.height / field.rows }
       }
 
-      const url = field.draw(bezel, crop)
+      // Presses and ripples bend the glass the group draws, so a ripple runs on into the members it has merged with
+      const effects: MapEffect[] = []
+      for (const { touch, rect } of members.values()) {
+        if (touch.active() && rect) effects.push(touch.effect(t, pressLens(rect.width, rect.height)))
+      }
+      const url = field.draw(bezel, crop, effects)
       urls.push(url)
       // The filter gets the map once it has loaded, together with what it covers (see maps)
       if (framed) areas.set(url, nextArea)
@@ -385,7 +470,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
               height: Math.max(shaded.y + shaded.height, area.y + area.height) - Math.min(shaded.y, area.y),
             }
           : { x: 0, y: 0, width: canvas.width, height: canvas.height }
-        gl.draw({ look: look(), light, bezel }, grid, field.scale, ratio, canvas, area, clear)
+        gl.draw({ look: look(tint), light, bezel }, grid, field.scale, ratio, canvas, area, clear)
         shaded = area
       }
     }
@@ -401,25 +486,45 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   return {
     id,
     add(element, options) {
-      members.set(element, memberSettings(options))
+      members.get(element)?.touch.destroy()
+      const member: Member = {
+        settings: memberSettings(options),
+        // The group draws every frame anyway, so a press has nothing to wake
+        touch: createTouch(
+          element,
+          () => member.settings,
+          (x, y) => {
+            const origin = layer.getBoundingClientRect()
+            return { x: x - origin.left, y: y - origin.top }
+          },
+          () => {},
+        ),
+        stretch: createElastic(true),
+        rect: null,
+      }
+      members.set(element, member)
       shapeKey = ''
       return {
         update(next) {
-          if (!members.has(element)) return
-          members.set(element, memberSettings(next))
+          if (members.get(element) !== member) return
+          member.settings = memberSettings(next)
+          if (!member.settings.elastic) member.stretch.reset()
           shapeKey = ''
         },
         remove() {
+          member.touch.destroy()
+          if (members.get(element) !== member) return
           members.delete(element)
           shapeKey = ''
         },
       }
     },
     update(options) {
-      const next = { ...current, ...options }
-      if ((Object.keys(next) as (keyof GlassGroupOptions)[]).every((key) => next[key] === current[key])) return
+      const next = { ...given, ...options }
+      if ((Object.keys(next) as (keyof GlassGroupOptions)[]).every((key) => next[key] === given[key])) return
       const wasPointer = current.light === 'pointer'
-      current = next
+      given = next
+      current = withVariant(given)
       if (current.light === 'pointer' && !wasPointer) unwatch = watchPointer(followPointer)
       if (current.light !== 'pointer' && wasPointer) {
         unwatch?.()
@@ -433,6 +538,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       cancelAnimationFrame(raf)
       observer.disconnect()
       unwatch?.()
+      for (const { touch } of members.values()) touch.destroy()
       detachCopy?.()
       layer.remove()
       canvas.remove()

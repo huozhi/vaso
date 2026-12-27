@@ -15,21 +15,31 @@ reference for props, defaults and browser behavior.
 
 - Install with `npm add vaso` and import `{ Vaso }`. It is a client component; in
   frameworks with server components, use it from a `'use client'` file.
-- Wrap the content: `<Vaso depth={1.2} blur={0.5} outset={4}>…</Vaso>`. The glass
+- Wrap the content: `<Vaso variant="control" outset={4}>…</Vaso>`. The glass
   sizes itself to its children. Without children, give it `width` and `height`
   and position it over the content it should refract.
 - Leave `radius` out when the element already has a CSS radius (`rounded-full`);
   the glass follows it.
 - Use `outset` to make the glass larger than the content without changing layout.
-- Always set a `depth`: the default `0` is flat glass with no refraction.
-  Controls: depth 1–1.5, blur 0.3–1. Lenses: depth 2–3. Panels: depth 0.2–0.5,
+- To turn an existing button, card or component into glass without a wrapper, use
+  `<Vaso asChild>` around it.
+- Always set a `variant` (`control`, `panel`, `lens`) or a `depth`: the default is flat
+  glass with no refraction. Props next to a variant win over it. Tuning by hand, controls: depth 1–1.5, blur 0.3–1. Lenses: depth 2–3. Panels: depth 0.2–0.5,
   blur 4–8. Negative depth makes a concave lens.
+
+## Readable text
+
+- Text on glass over a photo or unknown content: `tone="dark"` (white text) or `tone="light"` (black text). It shades
+  the glass enough for WCAG AA. For a brand color use `tint`, with some transparency, and check the contrast.
 
 ## Merging, press and light
 
 - Glass that should merge (a button peeling off a toolbar, highlights that touch): put the `<Vaso>` pieces in one
   `<VasoGroup smooth={…}>` and move them with CSS. Don't build blob shapes by hand.
 - Tactile controls: `<Vaso pressable ripple>`. Rim that follows the cursor: `light="pointer"`.
+- Glass that travels (a tab pill, a draggable lens): add `elastic` instead of animating its width by hand.
+- Dialogs, menus, toasts: `appear` instead of an `opacity` animation on the glass, which blanks it. It follows
+  `data-state` / `data-closed`; keep the element mounted for the exit with a CSS animation (see llms.txt).
 - Animate position and scale with CSS transforms on a wrapper; they cost nothing. `<Vaso>` forwards `ref`.
 
 ## Make sure it shows

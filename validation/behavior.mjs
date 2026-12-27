@@ -1,0 +1,157 @@
+// Behavior test: what the API promises, checked on small pages built from dist/ instead of the homepage, so it needs
+// `pnpm build` but no server.
+//
+//   node validation/behavior.mjs [--modes chromium,safari-ua]
+
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { here, loadPlaywright, MODES, parseArgs, table } from './lib.mjs'
+
+const dist = path.join(here, '../dist')
+const { Vaso, VasoGroup } = await import(path.join(dist, 'index.js'))
+const args = parseArgs()
+const h = React.createElement
+let failed = false
+const rows = []
+const check = (mode, name, ok, detail = '') => {
+  rows.push({ mode, check: name, result: ok ? 'ok' : 'FAILED', detail: ok ? '' : String(detail).slice(0, 120) })
+  failed ||= !ok
+}
+
+// What React renders on the server
+{
+  const count = (html, tag) => html.split(`<${tag} `).length - 1
+  const button = renderToStaticMarkup(h(Vaso, { component: 'button' }, 'Share'))
+  check('server', 'component="button" renders one button', count(button, 'button') === 1, button)
+  const child = renderToStaticMarkup(h(Vaso, { asChild: true, className: 'a', style: { top: 1 } }, h('a', { href: '/x', className: 'b', style: { left: 2 } }, 'Link')))
+  check('server', 'asChild merges into the child', count(child, 'a') === 1 && !/<div/.test(child) && /class="a b"/.test(child) && /top:1px/.test(child) && /left:2px/.test(child), child)
+  const tone = renderToStaticMarkup(h(VasoGroup, { tone: 'dark' }, 'x'))
+  check('server', 'tone sets the text color', /color:#fff/.test(tone), tone)
+}
+
+const box = 'position:absolute;width:160px;height:160px;'
+const PAGE = `<!doctype html><body style="margin:0"><div style="position:relative;width:900px;height:400px;background:#fff">
+  <div id="text" style="${box}left:20px;top:20px;height:40px;font:700 24px/40px Arial;color:#000">Sharp text</div>
+  <div id="percent" style="${box}left:200px;top:20px;border-radius:50%"></div>
+  <div id="pixels" style="${box}left:380px;top:20px;border-radius:80px"></div>
+  <div id="press" style="${box}left:560px;top:20px"><button>Go</button><input></div>
+  <div id="elastic" style="${box}left:20px;top:220px;height:50px"></div>
+  <div id="appear" data-state="open" style="${box}left:20px;top:300px;height:50px">x</div>
+  <div id="white" style="${box}left:560px;top:200px;height:50px"></div>
+  <div style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#000"></div>
+  <div id="black" style="${box}left:740px;top:200px;height:50px"></div>
+</div></body>`
+
+const playwright = await loadPlaywright()
+for (const mode of args.modes) {
+  const { engine, userAgent } = MODES[mode]
+  const browser = await playwright[engine].launch({ headless: !args.headed })
+  const page = await browser.newPage({ userAgent, viewport: { width: 900, height: 400 } })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.route('http://vaso.test/**', (route) =>
+    route.request().url().endsWith('core.js')
+      ? route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(dist, 'core.js'), 'utf8') })
+      : route.fulfill({ contentType: 'text/html', body: PAGE }),
+  )
+  await page.goto('http://vaso.test/')
+  await page.evaluate(async () => {
+    const { createGlass } = await import('/core.js')
+    const make = (id, options) => (window[`${id}Glass`] = createGlass(document.getElementById(id), options))
+    make('text', { depth: 1, blur: 8, specular: false })
+    make('percent', { variant: 'lens' })
+    make('pixels', { variant: 'lens' })
+    make('press', { variant: 'control', pressable: true })
+    make('elastic', { variant: 'control', elastic: true })
+    make('appear', { variant: 'panel', appear: true })
+    make('white', { tone: 'dark', specular: false })
+    make('black', { tone: 'light', specular: false })
+  })
+  await page.waitForTimeout(1200)
+  const layer = (id, property) => page.evaluate(([id, property]) => document.querySelector(`#${id} > [data-vaso]`).style[property], [id, property])
+  // Pixels, decoded by the page itself: the darkest value in a clip, or its middle one
+  const pixels = async (clip, pick) => {
+    const png = (await page.screenshot({ clip })).toString('base64')
+    return page.evaluate(async ([png, pick]) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      const { data } = context.getImageData(0, 0, image.width, image.height)
+      const reds = Array.from({ length: data.length / 4 }, (_, i) => data[i * 4])
+      return pick === 'darkest' ? Math.min(...reds) : reds[Math.floor(reds.length / 2)]
+    }, [png, pick])
+  }
+
+  const ink = await pixels({ x: 24, y: 24, width: 130, height: 32 }, 'darkest')
+  check(mode, 'content stays sharp above blurred glass', ink < 20, `darkest pixel ${ink}`)
+
+  const maps = await page.evaluate(() => ['percent', 'pixels'].map((id) => document.querySelector(`#${id} feImage`)?.getAttribute('href')))
+  check(mode, 'border-radius: 50% bends like a circle', !!maps[0] && maps[0] === maps[1])
+
+  await page.focus('#press input')
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(150)
+  check(mode, 'typing a space in a field presses nothing', !(await layer('press', 'transform')))
+  await page.keyboard.up('Space')
+  await page.focus('#press button')
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(250)
+  check(mode, 'Space on a button presses the glass', /scale\(1\.0[1-9]/.test(await layer('press', 'transform')), await layer('press', 'transform'))
+  await page.keyboard.up('Space')
+  await page.waitForTimeout(900)
+  check(mode, 'and lets go of it', !(await layer('press', 'transform')), await layer('press', 'transform'))
+
+  // 8 px a frame for 40 frames, to the right: the tail trails on the left
+  const widest = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const root = document.getElementById('elastic')
+        const { style } = root.querySelector('[data-vaso]')
+        let frame = 0
+        let widest = { width: 0 }
+        const step = () => {
+          root.style.transform = `translateX(${++frame * 8}px)`
+          if (parseFloat(style.width) > widest.width) widest = { width: parseFloat(style.width), left: parseFloat(style.left) }
+          if (frame < 40) requestAnimationFrame(step)
+          else resolve(widest)
+        }
+        step()
+      }),
+  )
+  check(mode, 'elastic glass trails behind its motion', widest.width > 164 && widest.left < -3, JSON.stringify(widest))
+  await page.waitForTimeout(1500)
+  check(mode, 'and comes to rest at its own size', (await layer('elastic', 'width')) === '160px' && parseFloat(await layer('elastic', 'left')) === 0, await layer('elastic', 'width'))
+
+  check(mode, 'appear grows the glass in', (await layer('appear', 'opacity')) === '1', await layer('appear', 'opacity'))
+  await page.evaluate(() => (document.getElementById('appear').dataset.state = 'closed'))
+  await page.waitForTimeout(1000)
+  check(mode, 'data-state="closed" dissolves it', (await layer('appear', 'opacity')) === '0' && (await layer('appear', 'visibility')) === 'hidden')
+  await page.evaluate(() => (document.getElementById('appear').dataset.state = 'open'))
+  await page.waitForTimeout(1200)
+  check(mode, 'and opening brings it back', (await layer('appear', 'opacity')) === '1' && !(await layer('appear', 'visibility')))
+
+  // WCAG contrast of the tones' text over the backdrop that's worst for them
+  const luminance = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  const middle = async (x) => luminance(await pixels({ x, y: 220, width: 20, height: 10 }, 'middle'))
+  const dark = 1.05 / ((await middle(630)) + 0.05)
+  const light = ((await middle(810)) + 0.05) / 0.05
+  check(mode, 'tones keep 4.5:1 over white and black', dark >= 4.5 && light >= 4.5, `dark ${dark.toFixed(2)}, light ${light.toFixed(2)}`)
+
+  const left = await page.evaluate(() => {
+    for (const key of Object.keys(window)) if (key.endsWith('Glass')) window[key].destroy()
+    return document.querySelectorAll('[data-vaso], [data-vaso-root] > svg').length
+  })
+  check(mode, 'destroy removes everything', left === 0, `${left} left`)
+  check(mode, 'no page errors', !errors.length, errors[0])
+  await browser.close()
+}
+
+table(rows)
+process.exit(failed ? 1 : 0)

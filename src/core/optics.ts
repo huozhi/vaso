@@ -32,6 +32,15 @@ export function resolveOutset(outset: Outset | undefined, px = 0, py = 0) {
   }
 }
 
+/** A box's corner radius in px, from its computed style. Percentages stay percentages there; the lens is a rounded
+ * rectangle with round corners, so they're taken of the shorter side, which makes `50%` a circle (or a pill) */
+export function cornerRadius(style: CSSStyleDeclaration, width: number, height: number) {
+  const value = style.borderTopLeftRadius
+  const radius = parseFloat(value) || 0
+  const shorter = Math.min(width, height)
+  return Math.min(/^[\d.]+%/.test(value) ? (radius / 100) * shorter : radius, shorter / 2)
+}
+
 // Refraction profile across the bezel, sampled from the rim (t = 0) to the flat top (t = 1).
 // The surface is a convex squircle h(t) = (1 - (1 - t)^4)^(1/4). For each point we compute
 // how far a vertical ray bends when entering the glass (Snell's law), normalized to [0, 1].

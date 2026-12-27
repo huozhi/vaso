@@ -5,7 +5,6 @@
 ## References
 
 - [Live examples](https://vaso-react.vercel.app/)
-- [Lab: experimental effects, not in the package yet](https://vaso-react.vercel.app/lab)
 - [README](https://github.com/huozhi/vaso/blob/main/README.md)
 - [Source and issues](https://github.com/huozhi/vaso)
 - [npm](https://www.npmjs.com/package/vaso)
@@ -25,7 +24,7 @@ import { Vaso } from 'vaso'
 
 export function Toolbar() {
   return (
-    <Vaso radius={24} depth={1.2} blur={0.5} dispersion={0.6} outset={{ x: 8, y: 4 }}>
+    <Vaso variant="control" radius={24} outset={{ x: 8, y: 4 }}>
       <button>Share</button>
     </Vaso>
   )
@@ -36,12 +35,15 @@ The glass sizes itself to its children and refracts whatever is painted behind i
 
 ## Props
 
-All standard HTML attributes (className, style, onClick, ...) pass through to the root element.
+All standard HTML attributes (className, style, onClick, ...) pass through to the root element. A class that positions the
+root (`absolute`, `fixed`) works; the glass only makes a static root `position: relative`.
 
 | Prop | Type | Default | Range | Meaning |
 |---|---|---|---|---|
-| `children` | ReactNode | – | – | Content on top of the glass. Without children, set `width` and `height` |
+| `variant` | `'control'` \| `'panel'` \| `'lens'` | – | – | Preset for `depth`, `blur`, `dispersion`, `specular`. Explicit props win. Start here |
+| `children` | ReactNode | – | – | Content on top of the glass, never blurred or refracted. Without children, set `width` and `height` |
 | `component` | string \| ComponentType | `'div'` | – | Root element, e.g. `'span'` for inline glass |
+| `asChild` | boolean | `false` | – | The only child becomes the glass, without a wrapper. It must take `ref`, `style` and `children` |
 | `width` / `height` | number | content size | – | Explicit size in px |
 | `outset` | number \| `{ x, y, top, right, bottom, left }` | `0` | – | Extends the glass past the element without affecting layout. Sides beat axes |
 | `radius` | number | element's CSS `border-radius` | 0–∞ | Corner radius. Leave it out to follow classes like `rounded-full` |
@@ -50,8 +52,13 @@ All standard HTML attributes (className, style, onClick, ...) pass through to th
 | `dispersion` | number \| false | `0.5` | 0–3 | Rainbow split along the refracting edge. Fades out as depth → 0 |
 | `specular` | number \| false | `0.5` | 0–1 | Rim highlight intensity |
 | `light` | number \| `'pointer'` | top left | 0–360 | Where the light comes from: degrees (0 above, 90 right) or `'pointer'` to follow the cursor |
-| `pressable` | boolean | `false` | – | Swells under a press, with a small lens under the finger; no overshoot with `prefers-reduced-motion` |
+| `tint` | string | – | – | CSS color laid over the glass, e.g. `rgb(0 90 255 / 0.25)`. Variables work |
+| `tone` | `'light'` \| `'dark'` | – | – | Shade plus matching text color, at least 4.5:1 over any backdrop. `dark` = white text. `tint` replaces the shade, `style.color` the text color |
+| `pressable` | boolean | `false` | – | Swells under a press (pointer, Space, Enter), with a small lens under the finger; no overshoot with `prefers-reduced-motion` |
 | `ripple` | boolean | `false` | – | A ripple runs through the glass from every tap; off with `prefers-reduced-motion` |
+| `elastic` | boolean \| number | `false` | – | Stretches like a drop while the glass moves, whatever moves it. A number scales it. Off with `prefers-reduced-motion` |
+| `appear` | boolean | `false` | – | Grows in on mount; dissolves while the root has `data-state="closed"` or `data-closed` |
+| `px` / `py` | number | – | – | Deprecated, use `outset={{ x, y }}` |
 
 `<Vaso>` forwards `ref` to its root element.
 
@@ -69,12 +76,12 @@ import { Vaso, VasoGroup } from 'vaso'
 </VasoGroup>
 ```
 
-Group props: `smooth` (neck width in px, default 24), `depth` (default 1), `blur`, `dispersion`, `specular`, `light`,
-`overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset` and `radius`.
+Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`,
+`overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset`, `radius`,
+`pressable`, `ripple` and `elastic`; everything else belongs on the group.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
-| `px` / `py` | number | – | – | Deprecated, use `outset={{ x, y }}` |
 
-Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`.
+Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`, `Tone`, `Variant`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `toneStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`, `Tone`, `Variant`.
 
 ## Recipes
 
@@ -85,6 +92,8 @@ Button or pill around content:
   <span>Dark</span>
 </Vaso>
 ```
+
+The button itself, without a wrapper: `<Vaso asChild variant="control" pressable><button>Share</button></Vaso>`
 
 Lens over an image (no children, explicit size, positioned over the content):
 
@@ -97,13 +106,29 @@ Lens over an image (no children, explicit size, positioned over the content):
 
 Concave lens: `<Vaso width={60} height={60} radius={30} depth={-4} dispersion={1.5} />`
 
-Frosted panel: `<Vaso radius={20} depth={0.3} blur={6} specular={0.9}>…</Vaso>`
+Frosted panel with readable text: `<Vaso variant="panel" tone="dark" radius={20}>…</Vaso>`
+
+Moving glass (a tab pill, a draggable lens): `<Vaso elastic style={{ transform, transition: 'transform 0.4s' }} />`
+
+Dialog or menu, with Radix (Base UI: `render={<Vaso appear />}`):
+
+```tsx
+<Dialog.Content asChild>
+  <Vaso className="dialog" variant="panel" tone="light" appear>…</Vaso>
+</Dialog.Content>
+```
+
+```css
+/* Radix and Base UI remove the dialog once its own CSS animation ends; this one only keeps it around that long */
+.dialog[data-state='closed'], .dialog[data-closed] { animation: hold 0.3s }
+@keyframes hold { to { --hold: 1 } }
+```
 
 Press and ripple: `<Vaso pressable ripple radius={44} depth={1.4} blur={1.2}>…</Vaso>`
 
 Pointer light: `<Vaso light="pointer" depth={1.2}>…</Vaso>`
 
-Good starting values: controls `depth 1–1.5, blur 0.3–1`; lenses `depth 2–3`; panels `depth 0.2–0.5, blur 4–8`.
+Tuning past the variants: controls `depth 1–1.5, blur 0.3–1`; lenses `depth 2–3`; panels `depth 0.2–0.5, blur 4–8`.
 
 ## Without React
 
@@ -116,7 +141,7 @@ glass.update({ depth: 2 })
 glass.destroy()
 ```
 
-Options match the props, minus `component` and `children`. `update` merges into the current options.
+Options match the props, minus `component`, `asChild` and `children`; `tone` only shades, `toneStyle(tone)` has the text styles. `update` merges into the current options.
 
 ## How it renders
 
@@ -126,7 +151,9 @@ Options match the props, minus `component` and `children`. `update` merges into 
 ## Gotchas
 
 - An ancestor with `filter`, `opacity` < 1, `mask`, `clip-path`, `mix-blend-mode` or its own `backdrop-filter` becomes the backdrop boundary in Chromium: the glass only sees content inside that ancestor.
-- `depth={0}` (the default) means no refraction. Set a depth to see the effect.
+- For the same reason, don't fade glass in with `opacity` on it or an ancestor: it goes blank until the fade ends. Use `appear`, and fade its content.
+- `depth={0}` (the default) means no refraction. Set a `variant` or a depth to see the effect.
+- With `prefers-reduced-transparency`, glass that carries content turns into plain frost; empty glass (a lens) stays clear.
 - Animating the size is fine: Vaso stretches the last displacement map while the size changes and redraws once it settles.
 
 ## Performance
@@ -134,6 +161,7 @@ Options match the props, minus `component` and `children`. `update` merges into 
 - Each dispersion band is a full displacement pass (up to 9 in Chromium). For large glass, or many glass elements at once, use `dispersion={false}` or a low value.
 - Large `blur` on large glass is the next biggest cost.
 - Prefer a few glass elements over dozens; each one is its own compositing layer.
+- `elastic` glass reads its position every frame while it's on screen. Use it on the pieces that move.
 - Many glass pieces that sit together? Put them in one `<VasoGroup>`: it draws one glass for all of them, and only
   redraws its map when a member actually moves or resizes.
 - Move glass with CSS transforms rather than changing its size: transforms don't redraw anything.

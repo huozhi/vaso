@@ -3,6 +3,8 @@
 // Those browsers ignore SVG filters in `backdrop-filter`, but do apply them through `filter`. So each
 // glass clones the content behind it into itself, keeps the clone aligned every frame, and refracts it.
 
+import { cornerRadius } from './optics'
+
 /** Marks a glass's root element */
 export const GLASS_ROOT_ATTRIBUTE = 'data-vaso-root'
 /** Marks a glass's layer (the element carrying the filter), which clones leave out */
@@ -86,8 +88,8 @@ type Glass = {
   layer: HTMLElement
   /** WebKit's copy filter, written relative to a frame around the copy */
   filter?: SVGFilterElement | null
-  /** Whether the wrapper's own content is refracted too. Default true */
-  ownContent?: boolean
+  /** Whether the wrapper's own background and border are refracted too. Default true */
+  ownBox?: boolean
   /** The area the copy has to cover, in viewport pixels. Defaults to the container's box; a group passes its members' */
   bounds?: () => DOMRect
   /** The part of the container the filter works on, in its pixels. Defaults to all of it. WebKit filters on the CPU,
@@ -281,7 +283,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       (zIndexOf(style) > glassZ ||
         (zIndexOf(style) === glassZ &&
           !!(glass.container.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)))
-    // This glass's own content moves with it, so it gets a separate copy (see cloneOwnContent)
+    // This glass moves on its own, so its box gets a separate copy (see cloneOwnBox)
     if (element === glass.wrapper || isGlassLayer || isAbove || style.display === 'none') {
       if (isAbove) above.push(element)
       removed.add(element)
@@ -365,38 +367,39 @@ function detachClone(root: HTMLElement) {
   for (const focusable of root.querySelectorAll<HTMLElement>(FOCUSABLE)) focusable.tabIndex = -1
 }
 
-// The glass's own content (e.g. an icon inside it) sits under the glass layer, so it's refracted too.
-// It moves with the glass, so it's copied separately and positioned relative to the glass, not the page
-function cloneOwnContent(glass: Glass) {
-  const sourceElements = [...glass.wrapper.querySelectorAll<HTMLElement>('*')]
-  if (sourceElements.length > MAX_SOURCE_ELEMENTS) return null
-  const root = glass.wrapper.cloneNode(true) as HTMLElement
-  const cloneElements = [...root.querySelectorAll<HTMLElement>('*')]
-  const removed = new Set<Element>()
-  sourceElements.forEach((element, i) => {
-    const clone = cloneElements[i]
-    if (element.parentElement && removed.has(element.parentElement)) {
-      removed.add(element)
-      return
-    }
-    const style = getComputedStyle(element)
-    // Positioned content stacks above the glass layer (which comes first), so it isn't refracted
-    // The glass's own filter <svg> is a direct child; SVGs inside its content (icons) are content
-    const isFilter = element instanceof SVGSVGElement && element.parentElement === glass.wrapper
-    if (element === glass.container || isFilter || style.position !== 'static' || style.display === 'none') {
-      removed.add(element)
-      clone.remove()
-      return
-    }
-    clone.removeAttribute('id')
-  })
-  root.removeAttribute(GLASS_ROOT_ATTRIBUTE)
-  // The glass element's own background and border paint under the glass layer too, so they're refracted
-  // even when it has no content (a tinted pane)
-  const style = getComputedStyle(glass.wrapper)
-  const paints =
-    isPainted(style) || ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0)
-  if (!paints && !root.childElementCount && !root.textContent!.trim()) return null
+const BOX_SIDES = ['top', 'right', 'bottom', 'left'] as const
+
+// What the glass element itself paints: its background and border sit under the glass layer, so they're refracted (a
+// tinted pane). Its content is above the layer. Empty when it paints nothing
+function boxSignature(wrapper: HTMLElement) {
+  const style = getComputedStyle(wrapper)
+  const bordered = BOX_SIDES.some((side) => parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0)
+  if (!isPainted(style) && !bordered) return ''
+  const borders = BOX_SIDES.map((side) => ['width', 'style', 'color'].map((part) => style.getPropertyValue(`border-${side}-${part}`)).join(' '))
+  return `${style.backgroundColor}|${style.backgroundImage}|${borders.join('|')}`
+}
+
+const BOX_PROPERTIES = [
+  'background-color',
+  'background-image',
+  'background-position',
+  'background-size',
+  'background-repeat',
+  'background-origin',
+  'background-clip',
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius',
+  ...BOX_SIDES.flatMap((side) => ['width', 'style', 'color'].map((part) => `border-${side}-${part}`)),
+]
+
+// The glass element's box, without its content. It moves with the glass, so it's copied separately from the backdrop
+// and positioned relative to the glass, not the page. A plain element, since a copy of a <button> would nest in it
+function cloneOwnBox(wrapper: HTMLElement) {
+  const root = document.createElement('span')
+  const style = getComputedStyle(wrapper)
+  for (const property of BOX_PROPERTIES) root.style.setProperty(property, style.getPropertyValue(property))
   detachClone(root)
   return root
 }
@@ -582,12 +585,10 @@ function createBackdropCopy(glass: Glass) {
   let placedKey = ''
   let placeDirty = true
   let lastSignatureCheck = -Infinity
-  // Copy of the glass's own content, painted above the backdrop copy
+  // Copy of the glass element's own background and border, painted above the backdrop copy
   let own: HTMLElement | null = null
   let ownApplied = ''
-  const withOwn = glass.ownContent !== false
-  let ownChanged = withOwn
-  let lastOwnBuild = -Infinity
+  let ownSignature = ''
   let ownOffset = { x: 0, y: 0 }
   let ownExtent: Extent | undefined
 
@@ -610,14 +611,6 @@ function createBackdropCopy(glass: Glass) {
   if (glass.filter) {
     filterObserver.observe(glass.filter, { subtree: true, childList: true, attributes: true, attributeFilter: [FRAME_SCALE_ATTRIBUTE, 'href'] })
   }
-
-  const ownObserver = new MutationObserver((records) => {
-    // Restyling or moving the glass itself doesn't change its content
-    ownChanged ||= records.some(
-      (record) => !isGlassInternal(record.target) && !(record.type === 'attributes' && record.target === glass.wrapper),
-    )
-  })
-  if (withOwn) ownObserver.observe(glass.wrapper, { subtree: true, childList: true, attributes: true, characterData: true })
 
   // A pruned copy doesn't depend on elements it left out that are still away from the glass, such as
   // animations elsewhere on the page. Anything that moves into the region is checked by its new rect
@@ -664,7 +657,6 @@ function createBackdropCopy(glass: Glass) {
   const dispose = () => {
     observer?.disconnect()
     observer = null
-    ownObserver.disconnect()
     moveObserver.disconnect()
     filterObserver.disconnect()
     visibilityObserver?.disconnect()
@@ -738,12 +730,14 @@ function createBackdropCopy(glass: Glass) {
     return true
   }
 
-  const buildOwn = (now: number) => {
-    ownChanged = false
+  // Copies the glass element's box again when what it paints has changed
+  const syncOwn = () => {
+    const next = glass.ownBox === false ? '' : boxSignature(glass.wrapper)
+    if (next === ownSignature) return
+    ownSignature = next
     placeDirty = true
-    lastOwnBuild = now
     own?.remove()
-    own = cloneOwnContent(glass)
+    own = next ? cloneOwnBox(glass.wrapper) : null
     ownApplied = ''
     ownExtent = undefined
     if (own) glass.layer.appendChild(own)
@@ -762,7 +756,7 @@ function createBackdropCopy(glass: Glass) {
     // copy's square corners. Read the radius live, since it may come from CSS. Stop short of the rim: refraction
     // spikes in its last pixel, which samples the far side of the glass and showed as a colored ring, and with
     // Chromium's backdrop the specular rim is drawn over that pixel anyway, so let it show through here too
-    const radius = Math.min(parseFloat(getComputedStyle(glass.container).borderTopLeftRadius) || 0, width / 2, height / 2)
+    const radius = cornerRadius(getComputedStyle(glass.container), width, height)
     const clipPath = `inset(${RIM_INSET}px round ${Math.max(0, radius - RIM_INSET)}px)`
     if (clipPath !== appliedClipPath) glass.layer.style.clipPath = appliedClipPath = clipPath
 
@@ -876,7 +870,9 @@ function createBackdropCopy(glass: Glass) {
   // Scripts often move glass after the shared frame callback has already aligned it (React commits pointer
   // moves in a later task, physics run their own frame loops), so the browser would paint one frame with the
   // copy where the glass used to be. Mutation callbacks run before that paint, so align again from there
-  const moveObserver = new MutationObserver(() => {
+  const moveObserver = new MutationObserver((records) => {
+    // A new class may repaint the glass element's own box, so check it on the next frame
+    if (records.some((record) => record.target === glass.wrapper && record.attributeName === 'class')) lastSignatureCheck = -Infinity
     if (glass.container.isConnected && visible) place()
   })
   for (let node: HTMLElement | null = glass.wrapper; node && node !== document.body; node = node.parentElement) {
@@ -886,7 +882,6 @@ function createBackdropCopy(glass: Glass) {
   const update = (now: number) => {
     if (!glass.container.isConnected || !visible) return
     if ((domChanged || stylesChanged) && now - lastBuild >= RECLONE_INTERVAL) build(now)
-    if (ownChanged && now - lastOwnBuild >= RECLONE_INTERVAL) buildOwn(now)
     if (!active) return
 
     // Theme or inherited style changes don't mutate the source subtree, so watch the values the clone
@@ -896,6 +891,7 @@ function createBackdropCopy(glass: Glass) {
     const transitioning = now - lastTransition < TRANSITION_WINDOW && !!lastTransitionTarget?.contains(active.source)
     if (placeDirty || transitioning || now - lastSignatureCheck >= SIGNATURE_INTERVAL) {
       lastSignatureCheck = now
+      syncOwn()
       const sourceStyle = getComputedStyle(active.source)
       const background = backgroundBehind(active.source)
       const nextSignature = `${sourceStyle.color}|${sourceStyle.fontSize}|${background}`
