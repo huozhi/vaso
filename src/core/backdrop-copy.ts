@@ -4,6 +4,7 @@
 // glass clones the content behind it into itself, keeps the clone aligned every frame, and refracts it.
 
 import { cornerRadius } from './optics'
+import { isWebKit } from './support'
 
 /** Marks a glass's root element */
 export const GLASS_ROOT_ATTRIBUTE = 'data-vaso-root'
@@ -477,6 +478,10 @@ function fitVideo(video: HTMLVideoElement, width: number, height: number) {
   return { x: offset(x, width - drawWidth), y: offset(y, height - drawHeight), width: drawWidth, height: drawHeight }
 }
 
+// WebKit gives an accelerated canvas a compositing layer of its own, which the copy's filter doesn't reach, so glass over
+// a canvas showed it unrefracted. A canvas that says it's read often isn't accelerated there. Videos are mirrored into one
+const mirrorContext = (canvas: HTMLCanvasElement) => canvas.getContext('2d', { willReadFrequently: isWebKit() })
+
 function syncMedia(media: MediaPair[]) {
   for (const pair of media) {
     if (pair.type === 'video') {
@@ -495,7 +500,7 @@ function syncMedia(media: MediaPair[]) {
       // Paused videos only need redrawing when their frame or size changes
       if (!resized && pair.drawnTime === source.currentTime && source.paused) continue
       pair.drawnTime = source.currentTime
-      const context = clone.getContext('2d')
+      const context = mirrorContext(clone)
       if (!context) continue
       const frame = fitVideo(source, width, height)
       context.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -511,7 +516,7 @@ function syncMedia(media: MediaPair[]) {
       if (clone.width !== source.width) clone.width = source.width
       if (clone.height !== source.height) clone.height = source.height
       try {
-        clone.getContext('2d')?.drawImage(source, 0, 0)
+        mirrorContext(clone)?.drawImage(source, 0, 0)
       } catch {
         // Tainted or not-yet-ready canvases are left blank
       }
