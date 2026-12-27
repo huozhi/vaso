@@ -2,7 +2,7 @@
 // same refraction profile as a single glass. Groups union their members' rounded rectangles here with a smooth
 // minimum, which is what makes neighbouring glass flow into each other.
 
-import { sampleProfile } from './optics'
+import { type MapEffect, sampleProfile } from './optics'
 
 /** A rounded rectangle by its center and size, in the field's pixel space */
 export type RoundRect = { x: number; y: number; width: number; height: number; radius: number }
@@ -117,13 +117,14 @@ export class Field {
   /** Displacement map: R/G hold the offset (light bends inward at the bezel), B the coverage that cuts out the
    * shape, A stays opaque so the offsets survive premultiplication. Returned as an uncompressed BMP blob URL:
    * building it is a byte copy, cheap enough for every frame of an animation. The caller revokes it.
-   * `crop` limits the image to those cells, [col0, row0, col1, row1) */
-  draw(bezel: number, crop?: Bounds): string {
+   * `crop` limits the image to those cells, [col0, row0, col1, row1); `effects` add displacement (ripples, presses) */
+  draw(bezel: number, crop?: Bounds, effects: MapEffect[] = []): string {
     const image = this.image!
     const data = image.data
     new Uint32Array(data.buffer).fill(0xff008080)
     const [x0, y0, x1, y1] = this.region
     const { cols, scale: s, grid, normalX, normalY } = this
+    const extra = { x: 0, y: 0 }
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = y * cols + x
@@ -137,6 +138,12 @@ export class Field {
           const m = sampleProfile(Math.max(depth, 0) / bezel)
           dx = -normalX[i] * m
           dy = -normalY[i] * m
+        }
+        if (effects.length) {
+          extra.x = extra.y = 0
+          for (const effect of effects) effect((x + 0.5) / s, (y + 0.5) / s, depth, extra)
+          dx = Math.max(-1, Math.min(1, dx + extra.x))
+          dy = Math.max(-1, Math.min(1, dy + extra.y))
         }
         const o = i * 4
         data[o] = 128 + dx * 127
