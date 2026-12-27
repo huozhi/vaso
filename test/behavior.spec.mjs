@@ -1,7 +1,7 @@
 // What the API promises, each on a small page of its own
 
 import { expect, test } from '@playwright/test'
-import { brightness, glaze, open, SAFARI_27, styleOf } from './helpers.mjs'
+import { brightness, glaze, open, styleOf } from './helpers.mjs'
 
 const BOX = 'position:absolute;left:20px;top:20px;width:160px;height:160px;'
 const on = (background, inner) => `<!doctype html><body style="margin:0"><div style="position:relative;width:900px;height:400px;background:${background}">${inner}</div>`
@@ -20,8 +20,7 @@ test('content stays sharp above blurred glass', async ({ page }) => {
 })
 
 // The pages in layouts.spec.mjs compare glass with glass, which says nothing when both are broken in the same way
-test('all of the glass bends what is behind it', async ({ page, browserName }) => {
-  test.fail(browserName === 'webkit', SAFARI_27)
+test('all of the glass bends what is behind it', async ({ page }) => {
   await open(page, on('#fff', `<div style="position:absolute;inset:0;background:repeating-linear-gradient(60deg,#000 0 8px,#fff 8px 16px)"></div><div id="glass" style="${BOX}width:320px"></div>`))
   const left = { x: 24, y: 95, width: 40, height: 10 }
   const right = { x: 296, y: 95, width: 40, height: 10 }
@@ -147,8 +146,7 @@ for (const id of ['glass', 'group']) {
   })
 }
 
-test('a group is drawn next to other glass', async ({ page, browserName }) => {
-  test.fail(browserName === 'webkit' && process.platform === 'darwin', 'Safari 27 leaves the group out')
+test('a group is drawn next to other glass', async ({ page }) => {
   await open(page, on('#fff', `<div id="glass" style="${BOX}height:50px"></div>${GROUP}`))
   await glaze(page, { glass: BLACK })
   await glazeGroup(page)

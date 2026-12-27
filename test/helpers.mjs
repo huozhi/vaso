@@ -1,8 +1,5 @@
 import { readFileSync } from 'node:fs'
 
-/** A known bug, which hides others: without it their pages go wrong again, as they do in Safari 26 */
-export const SAFARI_27 = 'Safari 27 only refracts the middle of the glass'
-
 const core = readFileSync(new URL('../dist/core.js', import.meta.url), 'utf8')
 
 /** Opens a page of its own, with the built package at /core.js. `pages` are other addresses on the same site */
@@ -32,9 +29,10 @@ export const styleOf = (page, id, property) =>
 
 /** How bright a part of the screen is, from 0 to 255: its darkest pixel, or its middle one */
 export async function brightness(page, clip, pick = 'middle') {
-  const png = (await page.screenshot({ clip })).toString('base64')
+  // Cropped here, since WebKit leaves canvases out of a small enough `clip`
+  const png = (await page.screenshot()).toString('base64')
   return page.evaluate(
-    async ([png, pick]) => {
+    async ([png, clip, pick]) => {
       const image = new Image()
       image.src = `data:image/png;base64,${png}`
       await image.decode()
@@ -43,10 +41,10 @@ export async function brightness(page, clip, pick = 'middle') {
       canvas.height = image.height
       const context = canvas.getContext('2d')
       context.drawImage(image, 0, 0)
-      const { data } = context.getImageData(0, 0, image.width, image.height)
+      const { data } = context.getImageData(clip.x, clip.y, clip.width, clip.height)
       const reds = Array.from({ length: data.length / 4 }, (_, i) => data[i * 4])
       return pick === 'darkest' ? Math.min(...reds) : reds[Math.floor(reds.length / 2)]
     },
-    [png, pick],
+    [png, clip, pick],
   )
 }

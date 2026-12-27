@@ -7,7 +7,6 @@
 
 import { test } from '@playwright/test'
 import { expectFlat } from './flat.mjs'
-import { SAFARI_27 } from './helpers.mjs'
 import { act, makePage } from './make-page.mjs'
 
 // prettier-ignore
@@ -24,18 +23,14 @@ const PAGES = [
 // prettier-ignore
 const KNOWN = {
   chromium: [19],
-  webkit: [13, 14, 19, 32, 35, 39, 40, 53, 64, 75, 83, 97, 113, 144, 159],
+  webkit: [6, 13, 14, 19, 23, 32, 35, 39, 40, 53, 54, 61, 64, 69, 75, 83, 84, 96, 97, 109, 113, 118, 130, 131, 132, 144, 159],
 }
-
-// Wrong in Safari 26, but can't be seen in Safari 27 because of another bug
-const HIDDEN = [6, 23, 54, 61, 84, 96, 109, 118, 130, 131, 132]
 
 const [from, to = from] = (process.env.SEEDS ?? '').split('-').map(Number)
 const seeds = process.env.SEEDS ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : PAGES
 
 for (const seed of seeds) {
   test(`page ${seed}`, async ({ page, browserName }) => {
-    test.skip(browserName === 'webkit' && HIDDEN.includes(seed), `hidden: ${SAFARI_27}`)
     test.fail(KNOWN[browserName].includes(seed), 'known')
     const { html, action } = makePage(seed)
     // Made up pages are full of thin lines and slanted edges, where browsers differ a little

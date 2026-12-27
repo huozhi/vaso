@@ -792,14 +792,13 @@ function createBackdropCopy(glass: Glass) {
   let ownOffset = { x: 0, y: 0 }
   let ownExtent: Extent | undefined
 
-  // WebKit sizes objectBoundingBox filters by the element and all of its positioned descendants, even ones the element
-  // clips, and the copy always overflows the glass. An invisible frame around the whole copy pins that size down, and
-  // the filter is written relative to it (see applyFrame)
-  const frame = glass.filter ? document.createElement('span') : null
-  if (frame) {
-    frame.style.cssText = 'position:absolute;pointer-events:none'
-    glass.layer.prepend(frame)
-  }
+  // WebKit's filter is written in fractions of the filtered layer. Until Safari 26 that meant the layer and everything
+  // positioned in it, even what it clips, and since Safari 27 its border box. A transparent border around the whole copy
+  // makes both of them the same frame, and leaves the layer's content where it is (see applyFrame)
+  const framed = !!glass.filter
+  // How far the frame reaches past the glass
+  let edges = { top: 0, right: 0, bottom: 0, left: 0 }
+  if (framed) Object.assign(glass.layer.style, { boxSizing: 'content-box', border: '0 solid transparent', backgroundClip: 'padding-box' })
   let appliedFrame = ''
   // Lowered resolution while a large copy moves (see MOVING_PIXEL_BUDGET), and what tells motion from rest
   let resolution = 1
@@ -860,9 +859,9 @@ function createBackdropCopy(glass: Glass) {
     moveObserver.disconnect()
     filterObserver.disconnect()
     visibilityObserver?.disconnect()
-    frame?.remove()
     moving = false
     applyResolution()
+    if (framed) Object.assign(glass.layer.style, { border: '', margin: '', transformOrigin: '' })
     active?.root.remove()
     pending?.root.remove()
     own?.remove()
@@ -1015,8 +1014,11 @@ function createBackdropCopy(glass: Glass) {
     // spikes in its last pixel, which samples the far side of the glass and showed as a colored ring, and with
     // Chromium's backdrop the specular rim is drawn over that pixel anyway, so let it show through here too
     const radius = cornerRadius(getComputedStyle(glass.container), width, height)
-    const clipPath = `inset(${RIM_INSET}px round ${Math.max(0, radius - RIM_INSET)}px)`
-    if (clipPath !== appliedClipPath) glass.layer.style.clipPath = appliedClipPath = clipPath
+    const clip = () => {
+      const inset = [edges.top, edges.right, edges.bottom, edges.left].map((edge) => `${edge + RIM_INSET}px`).join(' ')
+      const clipPath = `inset(${inset} round ${Math.max(0, radius - RIM_INSET)}px)`
+      if (clipPath !== appliedClipPath) glass.layer.style.clipPath = appliedClipPath = clipPath
+    }
 
     // Glass that moved past what its pruned copy covers needs a copy around its new place
     if (active.region && !contains(glass.bounds ? boundsOf(glass) : containerRect, active.region, active.source.getBoundingClientRect())) {
@@ -1044,12 +1046,13 @@ function createBackdropCopy(glass: Glass) {
     }
     if (pending) align(pending, containerRect, scale)
     if (applyFrame(width, height, scale)) changed = true
+    clip()
     if (changed) noteChange(scale)
   }
 
   // Two changes in a row make a moving copy, which a large one follows at a lower resolution until it rests
   const noteChange = (scale: number) => {
-    if (!frame) return
+    if (!framed) return
     const now = performance.now()
     moving = now - lastChange < MOTION_GAP
     lastChange = now
@@ -1068,7 +1071,6 @@ function createBackdropCopy(glass: Glass) {
     resolution = next
     Object.assign(glass.layer.style, {
       zoom: next === 1 ? '' : String(next),
-      transformOrigin: next === 1 ? '' : '0 0',
       transform: next === 1 ? '' : `scale(${1 / next})`,
     })
   }
@@ -1076,7 +1078,7 @@ function createBackdropCopy(glass: Glass) {
   // Sizes the frame to the copy and writes the filter in fractions of it: each primitive covers the glass's part of
   // the frame, the map's axes are rescaled for the frame's aspect ratio, and pixel scales become frame units
   const applyFrame = (width: number, height: number, scale: number) => {
-    if (!frame || !glass.filter) return false
+    if (!glass.filter) return false
     let left = 0
     let top = 0
     let right = width
@@ -1103,7 +1105,13 @@ function createBackdropCopy(glass: Glass) {
     const frameWidth = right - left
     const frameHeight = bottom - top
     framePixels = frameWidth * frameHeight
-    Object.assign(frame.style, { left: `${left}px`, top: `${top}px`, width: `${frameWidth}px`, height: `${frameHeight}px` })
+    edges = { top: -top, right: right - width, bottom: bottom - height, left: -left }
+    Object.assign(glass.layer.style, {
+      borderWidth: `${edges.top}px ${edges.right}px ${edges.bottom}px ${edges.left}px`,
+      margin: `${top}px 0 0 ${left}px`,
+      // The glass's corner, which is where the layer is scaled from (see applyResolution)
+      transformOrigin: `${edges.left}px ${edges.top}px`,
+    })
 
     for (const primitive of glass.filter.querySelectorAll(`[${FRAME_ATTRIBUTE}]`)) {
       primitive.setAttribute('x', String((area.x - left) / frameWidth))
