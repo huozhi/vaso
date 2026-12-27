@@ -15,14 +15,14 @@ reference for props, defaults and browser behavior.
 
 - Install with `npm add vaso` and import `{ Vaso }`. It is a client component; in
   frameworks with server components, use it from a `'use client'` file.
-- Wrap the content: `<Vaso depth={1.2} blur={0.5} outset={4}>…</Vaso>`. The glass
+- Wrap the content: `<Vaso variant="control" outset={4}>…</Vaso>`. The glass
   sizes itself to its children. Without children, give it `width` and `height`
   and position it over the content it should refract.
 - Leave `radius` out when the element already has a CSS radius (`rounded-full`);
   the glass follows it.
 - Use `outset` to make the glass larger than the content without changing layout.
-- Always set a `depth`: the default `0` is flat glass with no refraction.
-  Controls: depth 1–1.5, blur 0.3–1. Lenses: depth 2–3. Panels: depth 0.2–0.5,
+- Always set a `variant` (`control`, `panel`, `lens`) or a `depth`: the default is flat
+  glass with no refraction. Props next to a variant win over it. Tuning by hand, controls: depth 1–1.5, blur 0.3–1. Lenses: depth 2–3. Panels: depth 0.2–0.5,
   blur 4–8. Negative depth makes a concave lens.
 
 ## Merging, press and light

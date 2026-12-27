@@ -22,10 +22,13 @@ import {
 import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
+import { type Variant, withVariant } from './look'
 import { BEZEL_RATIO, cornerRadius, type Outset, REFRACTION, resolveOutset } from './optics'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 
 export type GlassGroupOptions = {
+  /** A starting point for the settings below: `control`, `panel` or `lens`. Settings passed alongside win over it */
+  variant?: Variant
   /** Width of the liquid neck between members, in px. 0 joins them without blending. Default 24 */
   smooth?: number
   /** Refraction strength at the bezel, -5 to 5. Default 1 */
@@ -79,7 +82,8 @@ const memberSettings = (options: GroupMemberOptions = {}): Member => ({
 })
 
 export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions = {}): GlassGroup {
-  let current: GlassGroupOptions = { ...options }
+  let given: GlassGroupOptions = { ...options }
+  let current = withVariant(given)
   const id = `vaso-group-${++groupCount}`
   root.setAttribute('data-vaso-group', id)
   prepareRoot(root)
@@ -418,10 +422,11 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       }
     },
     update(options) {
-      const next = { ...current, ...options }
-      if ((Object.keys(next) as (keyof GlassGroupOptions)[]).every((key) => next[key] === current[key])) return
+      const next = { ...given, ...options }
+      if ((Object.keys(next) as (keyof GlassGroupOptions)[]).every((key) => next[key] === given[key])) return
       const wasPointer = current.light === 'pointer'
-      current = next
+      given = next
+      current = withVariant(given)
       if (current.light === 'pointer' && !wasPointer) unwatch = watchPointer(followPointer)
       if (current.light !== 'pointer' && wasPointer) {
         unwatch?.()

@@ -25,7 +25,7 @@ import { Vaso } from 'vaso'
 
 export function Toolbar() {
   return (
-    <Vaso radius={24} depth={1.2} blur={0.5} dispersion={0.6} outset={{ x: 8, y: 4 }}>
+    <Vaso variant="control" radius={24} outset={{ x: 8, y: 4 }}>
       <button>Share</button>
     </Vaso>
   )
@@ -41,6 +41,7 @@ root (`absolute`, `fixed`) works; the glass only makes a static root `position: 
 
 | Prop | Type | Default | Range | Meaning |
 |---|---|---|---|---|
+| `variant` | `'control'` \| `'panel'` \| `'lens'` | – | – | Preset for `depth`, `blur`, `dispersion`, `specular`. Explicit props win. Start here |
 | `children` | ReactNode | – | – | Content on top of the glass, never blurred or refracted. Without children, set `width` and `height` |
 | `component` | string \| ComponentType | `'div'` | – | Root element, e.g. `'span'` for inline glass |
 | `width` / `height` | number | content size | – | Explicit size in px |
@@ -71,11 +72,11 @@ import { Vaso, VasoGroup } from 'vaso'
 </VasoGroup>
 ```
 
-Group props: `smooth` (neck width in px, default 24), `depth` (default 1), `blur`, `dispersion`, `specular`, `light`,
+Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`,
 `overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset` and `radius`.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
 
-Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`.
+Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`, `Variant`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`, `Variant`.
 
 ## Recipes
 
@@ -98,13 +99,13 @@ Lens over an image (no children, explicit size, positioned over the content):
 
 Concave lens: `<Vaso width={60} height={60} radius={30} depth={-4} dispersion={1.5} />`
 
-Frosted panel: `<Vaso radius={20} depth={0.3} blur={6} specular={0.9}>…</Vaso>`
+Frosted panel: `<Vaso variant="panel" radius={20}>…</Vaso>`
 
 Press and ripple: `<Vaso pressable ripple radius={44} depth={1.4} blur={1.2}>…</Vaso>`
 
 Pointer light: `<Vaso light="pointer" depth={1.2}>…</Vaso>`
 
-Good starting values: controls `depth 1–1.5, blur 0.3–1`; lenses `depth 2–3`; panels `depth 0.2–0.5, blur 4–8`.
+Tuning past the variants: controls `depth 1–1.5, blur 0.3–1`; lenses `depth 2–3`; panels `depth 0.2–0.5, blur 4–8`.
 
 ## Without React
 
@@ -127,7 +128,7 @@ Options match the props, minus `component` and `children`. `update` merges into 
 ## Gotchas
 
 - An ancestor with `filter`, `opacity` < 1, `mask`, `clip-path`, `mix-blend-mode` or its own `backdrop-filter` becomes the backdrop boundary in Chromium: the glass only sees content inside that ancestor.
-- `depth={0}` (the default) means no refraction. Set a depth to see the effect.
+- `depth={0}` (the default) means no refraction. Set a `variant` or a depth to see the effect.
 - Animating the size is fine: Vaso stretches the last displacement map while the size changes and redraws once it settles.
 
 ## Performance
