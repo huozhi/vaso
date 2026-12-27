@@ -5,7 +5,6 @@
 ## References
 
 - [Live examples](https://vaso-react.vercel.app/)
-- [Lab: experimental effects, not in the package yet](https://vaso-react.vercel.app/lab)
 - [README](https://github.com/huozhi/vaso/blob/main/README.md)
 - [Source and issues](https://github.com/huozhi/vaso)
 - [npm](https://www.npmjs.com/package/vaso)
