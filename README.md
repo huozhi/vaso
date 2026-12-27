@@ -76,7 +76,7 @@ group follows them every frame.
 | `variant`, `depth`, `blur`, `dispersion`, `specular`, `light`, `tint`, `tone` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
-Members keep their own `outset`, `radius` and `elastic`; the group's props decide how the glass looks. The other glass props (`depth`, `blur`, `tint`, ...) belong on the group, and members don't support `pressable` or `ripple` yet; setting them on a member logs a warning in development. In Safari and Firefox the
+Members keep their own `outset`, `radius`, `pressable`, `ripple` and `elastic`; a ripple runs on into the members it has merged with. The group's props decide how the glass looks, so the other glass props (`depth`, `blur`, `tint`, ...) belong on the group; setting them on a member logs a warning in development. In Safari and Firefox the
 group refracts a copy of the backdrop, like a single `<Vaso>` does there.
 
 ### Browser Support
