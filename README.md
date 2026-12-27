@@ -65,6 +65,9 @@ function App() {
 
 `<Vaso>` forwards `ref` to its root element.
 
+With `prefers-reduced-transparency`, glass that carries content stops refracting and frosts over. Glass without content
+of its own, like a lens, stays clear.
+
 ### `<VasoGroup>`
 
 Glass that merges. Every `<Vaso>` inside becomes part of one glass, and members that come close flow into each

@@ -143,6 +143,7 @@ Options match the props, minus `component`, `asChild` and `children`; `tone` onl
 - An ancestor with `filter`, `opacity` < 1, `mask`, `clip-path`, `mix-blend-mode` or its own `backdrop-filter` becomes the backdrop boundary in Chromium: the glass only sees content inside that ancestor.
 - For the same reason, don't fade glass with CSS `opacity` on it or an ancestor: it goes blank until the fade ends. Use the `opacity` prop.
 - `depth={0}` (the default) means no refraction. Set a `variant` or a depth to see the effect.
+- With `prefers-reduced-transparency`, glass that carries content turns into plain frost; empty glass (a lens) stays clear.
 - Animating the size is fine: Vaso stretches the last displacement map while the size changes and redraws once it settles.
 
 ## Performance
