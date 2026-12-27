@@ -84,6 +84,12 @@ const PAGE = `<!doctype html><style>
 </div></body>`
 
 const playwright = await loadPlaywright()
+// Safari and Firefox put a copy of what's behind the glass into the page, which must not take part in it
+const FORM = `<!doctype html><form><div style="position:relative;height:300px;background:#8cf">
+  <input name="who" value="me"><input name="needed" required value="x"><input type="radio" name="r" value="a" checked><input type="radio" name="r" value="b">
+  <details name="d" open><summary>1</summary></details><details name="d"><summary>2</summary></details>
+  <div id="glass" style="position:absolute;inset:0"></div></div></form>`
+
 for (const mode of args.modes) {
   const { engine, userAgent } = MODES[mode]
   const browser = await playwright[engine].launch({ headless: !args.headed })
@@ -94,6 +100,7 @@ for (const mode of args.modes) {
   await page.route('http://vaso.test/**', (route) => {
     const url = route.request().url()
     if (url.endsWith('core.js')) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(dist, 'core.js'), 'utf8') })
+    if (url.endsWith('/form')) return route.fulfill({ contentType: 'text/html', body: FORM })
     if (!url.endsWith('frame.html')) return route.fulfill({ contentType: 'text/html', body: PAGE })
     frames++
     return route.fulfill({ contentType: 'text/html', body: '<body style="background:#000">' })
@@ -280,6 +287,25 @@ for (const mode of args.modes) {
     return document.querySelectorAll('[data-vaso], [data-vaso-root] > svg').length
   })
   check(mode, 'destroy removes everything', left === 0, `${left} left`)
+
+  await page.goto('http://vaso.test/form')
+  const [form, glazed] = await page.evaluate(async () => {
+    const form = document.querySelector('form')
+    const [, needed, first] = form.querySelectorAll('input')
+    const details = form.querySelector('details')
+    const read = () => {
+      needed.value = ''
+      const invalid = [...form.elements].filter((field) => !field.validity.valid).length
+      needed.value = 'x'
+      return `${new URLSearchParams(new FormData(form))} ${first.checked} ${details.open} ${form.elements.length} ${invalid}`
+    }
+    const before = read()
+    const { createGlass } = await import('/core.js')
+    createGlass(document.getElementById('glass'), { variant: 'clear' })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    return [before, read()]
+  })
+  check(mode, 'a form behind the glass stays as it is', form === glazed, `${form} → ${glazed}`)
   check(mode, 'no page errors', !errors.length, errors[0])
   await browser.close()
 }
