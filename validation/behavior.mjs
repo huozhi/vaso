@@ -25,6 +25,8 @@ const check = (mode, name, ok, detail = '') => {
   const count = (html, tag) => html.split(`<${tag} `).length - 1
   const button = renderToStaticMarkup(h(Vaso, { component: 'button' }, 'Share'))
   check('server', 'component="button" renders one button', count(button, 'button') === 1, button)
+  const child = renderToStaticMarkup(h(Vaso, { asChild: true, className: 'a', style: { top: 1 } }, h('a', { href: '/x', className: 'b', style: { left: 2 } }, 'Link')))
+  check('server', 'asChild merges into the child', count(child, 'a') === 1 && !/<div/.test(child) && /class="a b"/.test(child) && /top:1px/.test(child) && /left:2px/.test(child), child)
   const tone = renderToStaticMarkup(h(VasoGroup, { tone: 'dark' }, 'x'))
   check('server', 'tone sets the text color', /color:#fff/.test(tone), tone)
 }

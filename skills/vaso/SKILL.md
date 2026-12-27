@@ -21,6 +21,8 @@ reference for props, defaults and browser behavior.
 - Leave `radius` out when the element already has a CSS radius (`rounded-full`);
   the glass follows it.
 - Use `outset` to make the glass larger than the content without changing layout.
+- To turn an existing button, card or component into glass without a wrapper, use
+  `<Vaso asChild>` around it.
 - Always set a `variant` (`control`, `panel`, `lens`) or a `depth`: the default is flat
   glass with no refraction. Props next to a variant win over it. Tuning by hand, controls: depth 1–1.5, blur 0.3–1. Lenses: depth 2–3. Panels: depth 0.2–0.5,
   blur 4–8. Negative depth makes a concave lens.

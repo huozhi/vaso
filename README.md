@@ -45,6 +45,7 @@ function App() {
 | `variant` | `'control' \| 'panel' \| 'lens'` | - | - | A starting point for `depth`, `blur`, `dispersion` and `specular`: buttons and toolbars, cards and dialogs, or magnifiers. Any of those props wins over it |
 | `children` | `React.ReactNode` | - | - | Content rendered on top of the glass, always sharp. Without children, set `width` and `height` to size the glass |
 | `component` | `string \| React.ComponentType` | `'div'` | - | The element or component to render as the glass root, e.g. `'span'` for inline glass |
+| `asChild` | `boolean` | `false` | - | Turn the only child into the glass instead of wrapping it in another element |
 | `width` | `number` | `undefined` | - | Explicit width of the glass element (overrides child element size) |
 | `height` | `number` | `undefined` | - | Explicit height of the glass element (overrides child element size) |
 | `outset` | `number \| { x, y, top, right, bottom, left }` | `0` | - | Extends the glass beyond the element without affecting layout. A number applies to every side; sides take precedence over axes |
@@ -109,7 +110,7 @@ const member = group.add(document.querySelector('.search-button'))
 member.remove()
 ```
 
-Options are the props above, without `component` and `children`. `tone` only shades the glass here; `toneStyle(tone)`
+Options are the props above, without `component`, `asChild` and `children`. `tone` only shades the glass here; `toneStyle(tone)`
 returns the matching text styles. `createGlassGroup` works in every browser, with the same backdrop copy as `createGlass` in Safari and Firefox. The element's own content stays on top of
 the glass.
 
@@ -122,6 +123,17 @@ The glass sizes itself to its children. `outset` lets it reach past them without
 ```tsx
 <Vaso radius={24} depth={1.2} blur={0.5} dispersion={0.6} outset={{ x: 8, y: 4 }}>
   <button>Share</button>
+</Vaso>
+```
+
+### The element itself
+
+`asChild` makes the glass out of your own element or component, so there's no extra wrapper to style. The child has to
+take `ref`, `style` and `children`, which DOM elements and shadcn/ui components do.
+
+```tsx
+<Vaso asChild variant="control" pressable>
+  <button onClick={share}>Share</button>
 </Vaso>
 ```
 
