@@ -13,6 +13,7 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
+import { type Variant, withVariant } from './look'
 import {
   BEZEL_RATIO,
   cornerRadius,
@@ -29,6 +30,8 @@ import { createTouch, pressLens, PRESS_SWELL } from './touch'
 import { type Light, lightAngle, watchPointer } from './light'
 
 export type GlassOptions = {
+  /** A starting point for the settings below: `clear`, `frosted` or `lens`. Settings passed alongside win over it */
+  variant?: Variant
   /** Explicit width of the glass in pixels. Defaults to the element's width */
   width?: number
   /** Explicit height of the glass in pixels. Defaults to the element's height */
@@ -96,7 +99,8 @@ type Settings = {
 
 let glassCount = 0
 
-function settle(options: GlassOptions): Settings {
+function settle(given: GlassOptions): Settings {
+  const options = withVariant(given)
   return {
     width: options.width,
     height: options.height,

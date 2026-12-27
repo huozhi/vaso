@@ -13,9 +13,10 @@ import {
   type GroupMember,
   type Light,
   type Outset,
+  type Variant,
 } from './core'
 
-export type { Light, Outset } from './core'
+export type { Light, Outset, Variant } from './core'
 
 // Our own ref plus the caller's, so `ref` on <Vaso> and <VasoGroup> reaches the root element
 function useMergedRef(own: React.MutableRefObject<HTMLElement | null>, forwarded: React.ForwardedRef<HTMLElement>) {
@@ -43,6 +44,11 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 
   /** Content on top of the glass */
   children?: React.ReactNode
+
+  /** A starting point for `depth`, `blur`, `dispersion` and `specular`: `clear` for buttons and toolbars, `frosted`
+   * for cards, menus and dialogs, `lens` for magnifiers. Any of those props wins over the variant's
+   */
+  variant?: Variant
 
   /** Explicit width of the glass element in pixels
    * @default auto-calculated from content
@@ -110,7 +116,7 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
-const GROUP_OWNED = ['width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'pressable', 'ripple'] as const
+const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'pressable', 'ripple'] as const
 const warned = new Set<string>()
 function warnGroupOwned(props: VasoProps) {
   const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV
@@ -131,16 +137,17 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
   const {
     component: WrapComponent = 'div',
     children,
+    variant,
     width,
     height,
     outset,
     px,
     py,
     radius,
-    depth = 0,
-    blur = 0.1,
-    dispersion = 0.5,
-    specular = 0.5,
+    depth,
+    blur,
+    dispersion,
+    specular,
     light,
     pressable,
     ripple,
@@ -152,7 +159,9 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
   const glassRef = useRef<Glass | null>(null)
   const memberRef = useRef<GroupMember | null>(null)
   const group = useContext(GroupContext)
+  // Defaults live in core, where a variant can come before them
   const options: GlassOptions = {
+    variant,
     width,
     height,
     outset,
@@ -242,6 +251,7 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
   component: WrapComponent = 'div',
   children,
   smooth,
+  variant,
   depth,
   blur,
   dispersion,
@@ -253,7 +263,7 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
 }, ref) {
   const rootRef = useRef<HTMLElement>(null)
   const [group, setGroup] = useState<GlassGroup | null>(null)
-  const options: GlassGroupOptions = { smooth, depth, blur, dispersion, specular, light, overflow }
+  const options: GlassGroupOptions = { smooth, variant, depth, blur, dispersion, specular, light, overflow }
 
   useIsomorphicLayoutEffect(() => {
     const created = createGlassGroup(rootRef.current!, options)
