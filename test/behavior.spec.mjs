@@ -219,6 +219,14 @@ test('members on top of each other are as big as one', async ({ page }) => {
   expect(await groupDifference(page, [one], [one, one, one, one], { x: 40, y: 40, width: 280, height: 280 }, { smooth: 80 }), '% that changes').toBeLessThan(1)
 })
 
+test('clicks and typing reach the page behind glass that lets them through', async ({ page }) => {
+  await open(page, on('#fff', `<input id="field" style="${BOX}height:50px;box-sizing:border-box;pointer-events:auto"><div style="pointer-events:none"><div id="glass" style="${BOX}height:50px"></div></div>`))
+  await glaze(page, { glass: {} })
+  await page.mouse.click(100, 45)
+  await page.keyboard.type('hello')
+  expect(await page.evaluate(() => document.getElementById('field').value)).toBe('hello')
+})
+
 test('a group is drawn next to other glass', async ({ page }) => {
   await open(page, on('#fff', `<div id="glass" style="${BOX}height:50px"></div>${GROUP}`))
   await glaze(page, { glass: BLACK })
