@@ -27,7 +27,7 @@ export async function glaze(page, options) {
 export const styleOf = (page, id, property) =>
   page.evaluate(([id, property]) => document.querySelector(`#${id} > [data-vaso]`).style[property], [id, property])
 
-/** How bright a part of the screen is, from 0 to 255: its darkest pixel, or its middle one */
+/** How bright a part of the screen is, from 0 to 255: its darkest pixel, or its middle one. A color is as dark as its lowest channel */
 export async function brightness(page, clip, pick = 'middle') {
   // Cropped here, since WebKit leaves canvases out of a small enough `clip`
   const png = (await page.screenshot()).toString('base64')
@@ -41,9 +41,10 @@ export async function brightness(page, clip, pick = 'middle') {
       canvas.height = image.height
       const context = canvas.getContext('2d')
       context.drawImage(image, 0, 0)
-      const { data } = context.getImageData(clip.x, clip.y, clip.width, clip.height)
-      const reds = Array.from({ length: data.length / 4 }, (_, i) => data[i * 4])
-      return pick === 'darkest' ? Math.min(...reds) : reds[Math.floor(reds.length / 2)]
+      const scale = image.width / innerWidth
+      const { data } = context.getImageData(clip.x * scale, clip.y * scale, clip.width * scale, clip.height * scale)
+      const pixels = Array.from({ length: data.length / 4 }, (_, i) => Math.min(...data.slice(i * 4, i * 4 + 3)))
+      return pick === 'darkest' ? Math.min(...pixels) : pixels[Math.floor(pixels.length / 2)]
     },
     [png, clip, pick],
   )

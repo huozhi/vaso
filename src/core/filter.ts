@@ -79,9 +79,13 @@ export function refractionPrimitives(options: RefractionOptions): Primitive[] {
     { ...inFrame, ...scaleOf(px), in: source, in2: 'map', xChannelSelector: 'R', yChannelSelector: 'G', result },
   ]
   if (spectrum) {
+    // Bands that bend outward run past the end of the source, each at another place, and where some are missing the
+    // others are a line of the wrong color. The source itself fills in for them
+    const outward = scale - spread < 0
     spectrum.forEach((matrix, i) => {
       out.push(displace(scale + spread * (i / (spectrum.length - 1) - 0.5) * 2, `displaced${i}`))
-      out.push(['feColorMatrix', { ...inFrame, in: `displaced${i}`, type: 'matrix', values: matrix, result: `band${i}` }])
+      if (outward) out.push(['feComposite', { ...inFrame, in: `displaced${i}`, in2: source, operator: 'over', result: `filled${i}` }])
+      out.push(['feColorMatrix', { ...inFrame, in: outward ? `filled${i}` : `displaced${i}`, type: 'matrix', values: matrix, result: `band${i}` }])
       if (i > 0) {
         const result = i === spectrum.length - 1 ? 'refracted' : `spectrum${i}`
         out.push(['feComposite', { ...inFrame, in: i === 1 ? 'band0' : `spectrum${i - 1}`, in2: `band${i}`, operator: 'lighter', result }])
