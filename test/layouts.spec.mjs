@@ -1,23 +1,17 @@
-// Glass over a page has to look like glass over a flat picture of that page (see flat.mjs), and must leave the page as it
-// was. A page that's built in a new way only has to be added to PAGES.
-//
-// Chromium refracts what's really there and passes by nature; Safari and Firefox refract a copy, which can go wrong.
-//
-//   node validation/layouts.mjs [--modes webkit,firefox] [--only "scrolled box,select"]
-//
-// Needs `pnpm build`, but no server. The pictures land in --out: <mode>-<page>-is.png and -should.png
+// Glass over pages built in all kinds of ways, each against a flat picture of itself (see flat.mjs). When a page looks
+// wrong through the glass, add how it's built to PAGES
 
-import { writeFileSync } from 'node:fs'
-import path from 'node:path'
-import { overFlat, toleranceOf } from './flat.mjs'
-import { loadPlaywright, MODES, parseArgs, table } from './lib.mjs'
+import { test } from '@playwright/test'
+import { expectFlat } from './flat.mjs'
+import { SAFARI_27 } from './helpers.mjs'
 
 // What's behind the glass, or [that, options]:
 //   scroll, inner   how far the window, or the element `.s`, is scrolled before the glass is added
 //   later           how far `.s` is scrolled afterwards
 //   before, run     runs in the page before the glass is added, or afterwards
-//   known           a problem that's still there in Safari and Firefox, in a few words. Fixing it fails the check until
-//                   this is taken out, so what's marked is what's left to do
+//   known           a bug that's still there in Safari and Firefox. The test is then expected to fail, and complains once it
+//                   passes: take the mark out with the fix
+//   hidden          that bug can't be seen in Safari 27 for now, because of another one
 const G = '<div id="glass"></div>'
 const F = '<div id="glass" style="position:fixed"></div>'
 const fill = 'background:linear-gradient(120deg,#8cf,#fc8 60%,#c4f)'
@@ -28,7 +22,7 @@ const PAGES = {
   'floating bar': `<header style="position:fixed;inset:0 0 auto">${G}</header><main><section>${words.repeat(4).replaceAll('style="', 'style="background:#036;')}</section></main>`,
   'floating bar with a logo': [`<header style="position:fixed;inset:0 0 auto">${G}<b>Logo</b></header><main><section>${words.repeat(4).replaceAll('style="', 'style="background:#036;')}</section></main>`, { known: 'white: only looks one level deep for what is behind' }],
   'words beside the glass': [`<div>A word${G}</div><section>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</section>`, { known: 'takes the word for all there is behind' }],
-  'glass in a grid cell': [`<div style="display:grid;grid-template-columns:1fr 1fr"><div>Menu${G}</div><div>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</div></div>`, { known: 'shows its own cell, not the one beside it' }],
+  'glass in a grid cell': [`<div style="display:grid;grid-template-columns:1fr 1fr"><div>Menu${G}</div><div>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</div></div>`, { known: 'shows its own cell, not the one beside it', hidden: true }],
   'margin in a scaled box': [`<div style="transform:scale(.8)"><div style="margin:30px 13px;width:252px;height:187px;${fill}"></div></div>${G}`, { known: 'the picture is out of place' }],
   'plain box': box(words.repeat(3)),
   'body, colors': `<div style="height:500px;${fill}">${words.repeat(3)}</div>${G}`,
@@ -81,42 +75,11 @@ const PAGES = {
   'shadow dom': [box('<div class="host" style="height:300px"></div>'), { known: 'a copy has no shadow roots', before: () => { document.querySelector('.host').attachShadow({ mode: 'open' }).innerHTML = '<p style="font:700 60px Arial;color:#c00;background:#fd6">Shadow content here and here</p>' } }],
 }
 
-const args = parseArgs({ only: '' })
-const only = args.only && args.only.split(',')
-const names = Object.keys(PAGES).filter((name) => !only || only.includes(name))
-const playwright = await loadPlaywright()
-
-async function check(browser, mode, name) {
-  const [html, options = {}] = [PAGES[name]].flat()
-  const { wrong, changed, errors, is, should } = await overFlat(browser, mode, html, options)
-  const file = path.join(args.out, `${mode}-${name.replace(/\W+/g, '-')}`)
-  if (is) writeFileSync(`${file}-is.png`, is)
-  if (should) writeFileSync(`${file}-should.png`, should)
-  const problems = [
-    ...(wrong === null ? ['the glass is out of view'] : wrong > toleranceOf(mode) ? [`${wrong.toFixed(1)} % looks wrong`] : []),
-    ...changed.map((what) => `changes the page: ${what}`),
-    ...errors,
-  ].join('; ')
-  const known = mode !== 'chromium' && options.known
-  const result = known ? (problems ? `known: ${known}` : `FAILED: this works now, take out \`known\``) : problems ? `FAILED: ${problems}` : 'ok'
-  return { mode, page: name, result }
+for (const [name, page] of Object.entries(PAGES)) {
+  const [html, { known, hidden, ...options } = {}] = [page].flat()
+  test(name, async ({ page, browserName }) => {
+    test.skip(!!hidden && browserName === 'webkit', `hidden: ${SAFARI_27}`)
+    test.fail(!!known && browserName !== 'chromium', known)
+    await expectFlat(page, html, options)
+  })
 }
-
-const rows = []
-for (const mode of args.modes) {
-  const browser = await playwright[MODES[mode].engine].launch({ headless: !args.headed })
-  const waiting = [...names]
-  const results = {}
-  const work = async () => {
-    for (let name; (name = waiting.shift()); ) {
-      results[name] = await check(browser, mode, name).catch((error) => ({ mode, page: name, result: `FAILED: ${error.message.split('\n')[0]}` }))
-    }
-  }
-  await Promise.all([work(), work(), work(), work()])
-  await browser.close()
-  rows.push(...names.map((name) => results[name]))
-}
-table(rows)
-const known = new Set(rows.filter(({ result }) => result.startsWith('known')).map(({ page }) => page))
-if (known.size) console.log(`\n${known.size} known problems left`)
-process.exit(rows.some(({ result }) => result.startsWith('FAILED')) ? 1 : 0)

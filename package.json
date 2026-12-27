@@ -40,6 +40,7 @@
     "site": "devjar dev site",
     "build:site": "pnpm build && devjar build site --origin https://vaso-react.vercel.app",
     "start:site": "devjar start site/dist",
+    "test": "pnpm build && playwright test",
     "prepublishOnly": "pnpm build"
   },
   "repository": {
@@ -50,6 +51,7 @@
   "license": "MIT",
   "packageManager": "pnpm@12.9.1",
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@react-spring/web": "^10.0.1",
     "@types/node": "24.0.7",
     "@types/react": "^19.1.8",

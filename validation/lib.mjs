@@ -1,9 +1,9 @@
 // Shared helpers for the validation scripts. See README.md for what each script checks and how to run it.
 
+import * as playwright from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 export const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -60,25 +60,8 @@ export function parseArgs(defaults = {}) {
   return args
 }
 
-let playwright
-// Playwright is CommonJS; depending on how it's resolved, its exports sit on the namespace or on `default`
-const usable = (mod) => (mod.chromium ? mod : mod.default)
-/** Playwright from the repo, the current directory, or a global install */
-export async function loadPlaywright() {
-  if (playwright) return playwright
-  for (const base of [process.cwd(), here]) {
-    try {
-      const resolved = createRequire(path.join(base, 'noop.js')).resolve('playwright')
-      return (playwright = usable(await import(pathToFileURL(resolved).href)))
-    } catch {}
-  }
-  try {
-    return (playwright = usable(await import('playwright')))
-  } catch {
-    console.error('Playwright is missing. Install it with `pnpm add -D playwright`, then the browsers with `npx playwright install chromium webkit firefox`.')
-    process.exit(2)
-  }
-}
+/** Playwright's browsers */
+export const loadPlaywright = async () => playwright
 
 /**
  * Opens the site in one mode. `reducedMotion` stops the demos' autoplay, which makes screenshots repeatable.
