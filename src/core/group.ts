@@ -203,6 +203,14 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   let raf = 0
   let destroyed = false
   const urls: string[] = []
+  const releaseMap = (url: string) => {
+    const index = urls.indexOf(url)
+    if (index < 0) return
+    urls.splice(index, 1)
+    areas.delete(url)
+    regions.delete(url)
+    URL.revokeObjectURL(url)
+  }
 
   // The filter region, written only with the map it was drawn for (see maps)
   const applyRegion = (next?: string) => {
@@ -405,6 +413,12 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     const nextShade = `${nextShape}|${lightKey}|${specular}|${tint}`
 
     if (nextShape !== shapeKey || touched) {
+      // When decoding falls behind, leave the shape dirty and draw the latest position
+      // once a slot opens. Keep the displayed map alive until a newer one loads.
+      if (urls.length - urls.indexOf(shownMap()) - 1 >= 3) {
+        shapeKey = ''
+        return
+      }
       shapeKey = nextShape
       bezel = rects.length ? Math.max(1, Math.min(...rects.map((r) => (Math.min(r.width, r.height) / 2) * BEZEL_RATIO))) : 1
       field.sample(rects, current.smooth ?? 24)
@@ -446,14 +460,9 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       // The filter gets the map once it has loaded, together with what it covers (see maps)
       if (framed) areas.set(url, nextArea)
       else regions.set(url, nextRegion)
-      maps.request(url)
+      maps.request(url, releaseMap)
       // Keep the map on screen, and the ones after it that may still be loading
-      while (urls.length > 3 && urls[0] !== shownMap()) {
-        const old = urls.shift()!
-        areas.delete(old)
-        regions.delete(old)
-        URL.revokeObjectURL(old)
-      }
+      while (urls.length > 3 && urls[0] !== shownMap()) releaseMap(urls[0])
     }
     writeFilter()
 
@@ -557,7 +566,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       layer.remove()
       canvas.remove()
       svg.remove()
-      urls.forEach((url) => URL.revokeObjectURL(url))
+      while (urls.length) releaseMap(urls[0])
       root.removeAttribute('data-vaso-group')
     },
   }

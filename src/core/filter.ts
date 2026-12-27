@@ -191,7 +191,7 @@ export function createMapLoader(onReady: (href: string) => void) {
     shown: () => shown,
     /** The saturation to write into the copy's CSS filter */
     saturation: () => (flipped ? 1.2001 : 1.2),
-    request(href: string) {
+    request(href: string, onError?: (href: string) => void) {
       if (href === latest) return
       latest = href
       const order = ++requested
@@ -203,6 +203,7 @@ export function createMapLoader(onReady: (href: string) => void) {
         flipped = !flipped
         onReady(href)
       }
+      if (onError) image.onerror = () => onError(href)
       image.src = href
     },
   }
