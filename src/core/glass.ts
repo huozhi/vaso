@@ -26,6 +26,12 @@ import {
   resolveOutset,
   RESIZE_SETTLE_MS,
 } from './optics'
+import {
+  carriesContent,
+  prefersReducedTransparency,
+  REDUCED_TRANSPARENCY_BLUR,
+  watchReducedTransparency,
+} from './preferences'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, pressLens, PRESS_SWELL } from './touch'
 import { type Light, lightAngle, watchPointer } from './light'
@@ -287,7 +293,11 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   const render = () => {
     if (destroyed) return
     const { top, right, bottom, left } = sides()
-    const { depth, blur, dispersion, specular, tint } = settings
+    const { specular, tint } = settings
+    const frosted = prefersReducedTransparency() && carriesContent(root, [glassLayer, svg])
+    const depth = frosted ? 0 : settings.depth
+    const dispersion = frosted ? false : settings.dispersion
+    const blur = frosted ? Math.max(settings.blur, REDUCED_TRANSPARENCY_BLUR) : settings.blur
     const useSvgFilter = svgSupported && !!geometry?.href
     const useCopyFilter = copyMode && !!geometry?.href
 
@@ -480,6 +490,9 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     animate()
   }
 
+  // Reduced transparency changes how the glass is drawn, not its settings
+  const unwatchTransparency = watchReducedTransparency(() => render())
+
   // A pointer light only changes the rim, so it skips everything else
   const shade = () => {
     if (!destroyed && settings.light === 'pointer') {
@@ -526,6 +539,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
       destroyed = true
       cancelAnimationFrame(frame)
       unwatch?.()
+      unwatchTransparency()
       touch.destroy()
       stopWatching?.()
       observer?.disconnect()
