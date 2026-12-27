@@ -169,7 +169,8 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
-const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone', 'pressable', 'ripple'] as const
+const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone'] as const
+const UNSUPPORTED_IN_GROUP: readonly string[] = ['width', 'height']
 const warned = new Set<string>()
 function warnGroupOwned(props: VasoProps) {
   const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV
@@ -179,7 +180,7 @@ function warnGroupOwned(props: VasoProps) {
     warned.add(key)
     console.warn(
       `vaso: \`${key}\` on a <Vaso> inside a <VasoGroup> is ignored; the group draws its members' glass. ` +
-        (key === 'pressable' || key === 'ripple' || key === 'width' || key === 'height'
+        (UNSUPPORTED_IN_GROUP.includes(key)
           ? 'Groups don\'t support it yet.'
           : `Set it on the <VasoGroup> instead.`),
     )
@@ -236,7 +237,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     ripple,
     elastic,
   }
-  const memberOptions = { outset, px, py, radius, elastic }
+  const memberOptions = { outset, px, py, radius, pressable, ripple, elastic }
   const child = asChild ? React.Children.only(children) : null
   const slot = isValidElement<AnyProps>(child) ? child : null
   if (asChild && !slot) throw new Error('vaso: `asChild` needs a single element as its child.')

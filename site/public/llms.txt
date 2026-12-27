@@ -77,8 +77,8 @@ import { Vaso, VasoGroup } from 'vaso'
 ```
 
 Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`,
-`overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset`, `radius`
-and `elastic`; everything else belongs on the group.
+`overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset`, `radius`,
+`pressable`, `ripple` and `elastic`; everything else belongs on the group.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
 
 Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`, `Tone`, `Variant`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `toneStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`, `Tone`, `Variant`.
