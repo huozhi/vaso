@@ -80,7 +80,9 @@ const PAGES = {
   'viewport units': `<div style="height:80vh;font:700 9vw/1.1 Arial;color:#fff;${fill}">Viewport units here and more of it</div>${G}`,
   'right to left': `<div dir="rtl" style="position:relative;height:400px;${fill}">${words.repeat(3)}${G}</div>`,
   'dark by class': [`<style>.dark .t{background:#012;color:#fd6}</style><section style="position:relative"><div class="t" style="${T};height:400px">Dark by class Dark by class Dark by class</div>${G}</section>`, { run: () => { document.documentElement.className = 'dark' } }],
-  'shadow dom': [box('<div class="host" style="height:300px"></div>'), { known: 'a copy has no shadow roots', before: () => { document.querySelector('.host').attachShadow({ mode: 'open' }).innerHTML = '<p style="font:700 60px Arial;color:#c00;background:#fd6">Shadow content here and here</p>' } }],
+  'shadow dom': [box('<div class="host" style="height:300px"></div>'), { before: () => { document.querySelector('.host').attachShadow({ mode: 'open' }).innerHTML = '<p style="font:700 60px Arial;color:#c00;background:#fd6">Shadow content here and here</p>' } }],
+  'shadow dom that changes': [box('<div class="host" style="height:300px"><i>Slotted</i></div>'), { before: () => { document.querySelector('.host').attachShadow({ mode: 'open' }).innerHTML = '<style>p{font:700 60px Arial;color:#c00}.on{background:#fd6}</style><p>Shadow content</p><section></section><slot></slot>'; document.querySelector('.host').shadowRoot.querySelector('section').attachShadow({ mode: 'open' }).innerHTML = '<b style="font:700 50px Arial">Nested here</b>' }, run: () => { document.querySelector('.host').shadowRoot.querySelector('p').className = 'on' } }],
+  'custom element': [box('<my-card title="Card" style="display:block;height:300px"></my-card>'), { before: () => { customElements.define('my-card', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = `<p style="font:700 60px Arial;color:#c00;background:#fd6">${this.title} content here</p>` } }) } }],
 }
 
 for (const [name, page] of Object.entries(PAGES)) {
