@@ -167,6 +167,8 @@ async function groupDifference(page, first, second, clip, options, sizes = ['100
         group.add(member)
       }
     }, [members, options, sizes[i]])
+    // A slow computer takes a while to load the map of a large group
+    await page.waitForFunction(() => document.querySelector('#group feImage')?.getAttribute('href'))
     await page.waitForTimeout(450)
     pictures.push((await page.screenshot()).toString('base64'))
   }
