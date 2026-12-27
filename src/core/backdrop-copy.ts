@@ -472,7 +472,9 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
     if (element !== source && /^(absolute|fixed|sticky)$/.test(position) && isLoose(element, source, position)) {
       loose.push({ rect: () => element.getBoundingClientRect(), style: () => getComputedStyle(element), clone: final, position, left: 0, top: 0, x: 0, y: 0, size: '' })
     }
-    if (element.scrollTop || element.scrollLeft || /auto|scroll/.test(style.overflow)) scrollers.push([element, clone])
+    // Scripts scroll boxes with hidden overflow too, as carousels do
+    const scrolls = /auto|scroll|hidden/.test(style.overflow) && (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth)
+    if (scrolls) scrollers.push([element, clone])
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)) fields.push([element, clone] as unknown as [Field, Field])
   })
 

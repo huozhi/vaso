@@ -49,6 +49,7 @@ const PAGES = {
   'adjacent sibling': `<style>#glass+p,.k~p{color:#036!important;background:#fd6}</style><div style="position:relative;height:400px;${fill}">${G}${words.repeat(3)}</div>`,
   'scrolled box': [`<div style="position:relative;height:400px"><div class="s" style="height:400px;overflow:auto;${fill}">${words.repeat(20)}</div>${G}</div>`, { inner: 333 }],
   'scrolled later': [`<div style="position:relative;height:400px"><div class="s" style="height:400px;overflow:auto;${fill}">${words.repeat(20)}</div>${G}</div>`, { later: 222 }],
+  'carousel': [`<div style="position:relative;height:400px"><div class="s" style="height:400px;overflow:hidden;${fill}">${words.repeat(20)}</div>${G}</div>`, { later: 222 }],
   'glass in flow': `<section style="background:#eee;padding:20px"><p style="${T}">Above it</p><div id="glass" style="position:relative;left:0;top:0"></div><p style="${T};background:#8cf">Below it</p><p style="${T}">Below it</p></section>`,
   'glass in a line': `<section style="background:#cde;padding:70px 20px;font:40px/1.2 Arial">Some text <button id="glass" style="position:relative;left:0;top:0;width:auto;height:auto;font:30px Arial;padding:20px 50px;border:0;background:none">Go</button> goes on<p style="${T};background:#fd6">Below it</p></section>`,
   'typed text': [box(`<input value="old" style="${T};width:700px"><br><textarea style="${T};width:700px;height:200px">old</textarea>`), { run: () => { document.querySelector('input').value = 'typed text here'; document.querySelector('textarea').value = 'typed text here\ntyped text here' } }],
