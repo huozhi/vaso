@@ -1,7 +1,7 @@
 // Finds what nobody thought of: glass over made up pages, each against a flat picture of itself (see flat.mjs).
 //
-// PAGES are the numbers of pages that Chromium, which refracts what's really there, gets right, and that don't depend on which fonts a computer has. To look for new bugs, try
-// other numbers, and mark or fix what turns up:
+// PAGES are the numbers of pages that Chromium, which refracts what's really there, gets right, and that don't depend on
+// which fonts a computer has. To look for new bugs, try other numbers, and mark or fix what turns up:
 //
 //   SEEDS=160-400 pnpm test random
 
