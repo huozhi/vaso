@@ -38,6 +38,7 @@ requests to other sites locally (remote photos turn gray, fonts fall back), `--h
 | Script | Checks | Fails when |
 | --- | --- | --- |
 | `smoke.mjs` | Loads the homepage, screenshots every demo, reports each glass's rendering path | Page errors, or anything `probe.js` flags |
+| `behavior.mjs` | What the API promises, on small pages of its own: markup, cleanup. Needs `pnpm build`, not the site | Any of those |
 | `search.mjs` | Types into Liquid search: one highlight per match, the bar's two pieces merged, highlights leave on clear, frame rate while typing | Any of those |
 | `compare.mjs` | One demo in every mode, motion reduced, diffed against the first mode | Never; read the table and sheets |
 | `perf.mjs` | Frame rate and main thread time (Chromium modes) for one demo, in autoplay and at rest | Never; compare runs |

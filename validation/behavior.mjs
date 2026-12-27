@@ -1,0 +1,64 @@
+// Behavior test: what the API promises, checked on small pages built from dist/ instead of the homepage, so it needs
+// `pnpm build` but no server.
+//
+//   node validation/behavior.mjs [--modes chromium,safari-ua]
+
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { here, loadPlaywright, MODES, parseArgs, table } from './lib.mjs'
+
+const dist = path.join(here, '../dist')
+const { Vaso } = await import(path.join(dist, 'index.js'))
+const args = parseArgs()
+const h = React.createElement
+let failed = false
+const rows = []
+const check = (mode, name, ok, detail = '') => {
+  rows.push({ mode, check: name, result: ok ? 'ok' : 'FAILED', detail: ok ? '' : String(detail).slice(0, 120) })
+  failed ||= !ok
+}
+
+// What React renders on the server
+{
+  const count = (html, tag) => html.split(`<${tag} `).length - 1
+  const button = renderToStaticMarkup(h(Vaso, { component: 'button' }, 'Share'))
+  check('server', 'component="button" renders one button', count(button, 'button') === 1, button)
+}
+
+const box = 'position:absolute;width:160px;height:160px;'
+const PAGE = `<!doctype html><body style="margin:0"><div style="position:relative;width:900px;height:400px;background:#fff">
+  <div id="text" style="${box}left:20px;top:20px;height:40px;font:700 24px/40px Arial;color:#000">Sharp text</div>
+</div></body>`
+
+const playwright = await loadPlaywright()
+for (const mode of args.modes) {
+  const { engine, userAgent } = MODES[mode]
+  const browser = await playwright[engine].launch({ headless: !args.headed })
+  const page = await browser.newPage({ userAgent, viewport: { width: 900, height: 400 } })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.route('http://vaso.test/**', (route) =>
+    route.request().url().endsWith('core.js')
+      ? route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(dist, 'core.js'), 'utf8') })
+      : route.fulfill({ contentType: 'text/html', body: PAGE }),
+  )
+  await page.goto('http://vaso.test/')
+  await page.evaluate(async () => {
+    const { createGlass } = await import('/core.js')
+    const make = (id, options) => (window[`${id}Glass`] = createGlass(document.getElementById(id), options))
+    make('text', { depth: 1, blur: 8, specular: false })
+  })
+  await page.waitForTimeout(1200)
+  const left = await page.evaluate(() => {
+    for (const key of Object.keys(window)) if (key.endsWith('Glass')) window[key].destroy()
+    return document.querySelectorAll('[data-vaso], [data-vaso-root] > svg').length
+  })
+  check(mode, 'destroy removes everything', left === 0, `${left} left`)
+  check(mode, 'no page errors', !errors.length, errors[0])
+  await browser.close()
+}
+
+table(rows)
+process.exit(failed ? 1 : 0)

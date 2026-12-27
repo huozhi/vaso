@@ -10,6 +10,7 @@ binding), the demo site in `site/`, docs for users in `README.md`, `site/public/
 
 Browser checks live in `validation/` (see its README). With the site running:
 
+- `node validation/behavior.mjs`: what the API promises, on pages of its own (needs `pnpm build`, not the site)
 - `node validation/smoke.mjs`: every demo loads, renders and reports no problems
 - `node validation/search.mjs`: merging glass end to end
 - `node validation/compare.mjs --demo "<title>"`: the same demo across browsers
