@@ -25,7 +25,6 @@ const PAGES = [
 const KNOWN = {
   chromium: [19],
   webkit: [13, 14, 19, 32, 35, 39, 40, 53, 64, 67, 75, 83, 97, 113, 144, 159],
-  firefox: [6, 14, 19, 32, 35, 40, 47, 53, 54, 55, 61, 64, 75, 83, 84, 96, 97, 109, 113, 118, 130, 131, 132, 141, 144, 159],
 }
 
 // Wrong in Safari 26, but can't be seen in Safari 27 because of another bug

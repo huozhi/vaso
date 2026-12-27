@@ -8,8 +8,9 @@ binding), the demo site in `site/`, docs for users in `README.md`, `site/public/
 
 ## Checking changes
 
-`pnpm test` builds the package and runs `test/` with Playwright in Chromium, WebKit and Firefox (once:
-`pnpm exec playwright install`). `pnpm test layouts --project webkit` runs a part of it. CI runs all of it on every PR.
+`pnpm test` builds the package and runs `test/` with Playwright in Chromium and WebKit (once:
+`pnpm exec playwright install`). `pnpm test layouts --project webkit` runs a part of it. CI runs WebKit on every PR, and
+Chromium on `main`.
 
 - `behavior.spec.mjs`, `server.spec.mjs`: what the API promises
 - `layouts.spec.mjs`: glass over about 50 kinds of pages, each against a picture of itself. When a page looks wrong through

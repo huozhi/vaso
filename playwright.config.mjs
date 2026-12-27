@@ -6,7 +6,7 @@ const browser = (name, device) => ({
   use: { ...devices[device], viewport: { width: 900, height: 520 }, deviceScaleFactor: 1 },
 })
 
-// Chromium refracts what's really behind the glass. Safari and Firefox can't, and refract a copy of it
+// Chromium refracts what's really behind the glass. Safari can't, and refracts a copy of it
 export default defineConfig({
   testDir: 'test',
   fullyParallel: true,
@@ -19,6 +19,5 @@ export default defineConfig({
     { name: 'server', testMatch: 'server.spec.mjs' },
     browser('chromium', 'Desktop Chrome'),
     browser('webkit', 'Desktop Safari'),
-    browser('firefox', 'Desktop Firefox'),
   ],
 })

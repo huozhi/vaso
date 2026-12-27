@@ -9,7 +9,7 @@ import { SAFARI_27 } from './helpers.mjs'
 //   scroll, inner   how far the window, or the element `.s`, is scrolled before the glass is added
 //   later           how far `.s` is scrolled afterwards
 //   before, run     runs in the page before the glass is added, or afterwards
-//   known           a bug that's still there in Safari and Firefox. The test is then expected to fail, and complains once it
+//   known           a bug that's still there in Safari. The test is then expected to fail, and complains once it
 //                   passes: take the mark out with the fix
 //   hidden          that bug can't be seen in Safari 27 for now, because of another one
 const G = '<div id="glass"></div>'
@@ -78,8 +78,8 @@ const PAGES = {
 for (const [name, page] of Object.entries(PAGES)) {
   const [html, { known, hidden, ...options } = {}] = [page].flat()
   test(name, async ({ page, browserName }) => {
-    test.skip(!!hidden && browserName === 'webkit', `hidden: ${SAFARI_27}`)
-    test.fail(!!known && browserName !== 'chromium', known)
+    test.skip(browserName === 'webkit' && !!hidden, `hidden: ${SAFARI_27}`)
+    test.fail(browserName === 'webkit' && !!known, known)
     await expectFlat(page, html, options)
   })
 }
