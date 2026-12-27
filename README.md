@@ -29,7 +29,7 @@ import { Vaso } from 'vaso'
 
 function App() {
   return (
-    <Vaso radius={16} depth={1.2} blur={0.5} outset={12}>
+    <Vaso variant="clear" radius={16} outset={12}>
       <p>This text sits on liquid glass</p>
     </Vaso>
   )
@@ -42,6 +42,7 @@ function App() {
 
 | Prop | Type | Default | Range | Description |
 |------|------|---------|-------|-------------|
+| `variant` | `'clear' \| 'frosted' \| 'lens'` | - | - | A starting point for `depth`, `blur`, `dispersion` and `specular`, named by how the glass looks. `clear` suits buttons and toolbars, `frosted` cards and dialogs, `lens` magnifiers. Any of those props wins over it |
 | `children` | `React.ReactNode` | - | - | Content rendered on top of the glass, always sharp. Without children, set `width` and `height` to size the glass |
 | `component` | `string \| React.ComponentType` | `'div'` | - | The element or component to render as the glass root, e.g. `'span'` for inline glass |
 | `width` | `number` | `undefined` | - | Explicit width of the glass element (overrides child element size) |
@@ -68,7 +69,7 @@ group follows them every frame.
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `smooth` | `number` | `24` | Width of the liquid neck between members, in px. `0` joins them without blending |
-| `depth`, `blur`, `dispersion`, `specular`, `light` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
+| `variant`, `depth`, `blur`, `dispersion`, `specular`, `light` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
 Members keep their own `outset` and `radius`; the group's props decide how the glass looks. The other glass props (`depth`, `blur`, `light`, ...) belong on the group, and members don't support `pressable` or `ripple` yet; setting them on a member logs a warning in development. In Safari and Firefox the
@@ -180,7 +181,7 @@ Members that touch melt into one shape. Here a button sits beside a bar; widen i
 A high `blur` with a bright rim reads as frosted glass.
 
 ```tsx
-<Vaso radius={20} depth={0.3} blur={6} specular={0.9}>
+<Vaso variant="frosted" radius={20}>
   <div className="p-4">Settings</div>
 </Vaso>
 ```
