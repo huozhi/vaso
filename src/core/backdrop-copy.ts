@@ -242,7 +242,25 @@ function isOver(layers: Layer[], below: Layer[]) {
   return !!(b.element.compareDocumentPosition(a.element) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
 
+// Copies what's in an element's shadow root, which cloning leaves out. Custom elements are left alone, since their
+// clones render themselves. `roots` collects the originals, to watch them
+function copyShadow(element: Element, clone: Element, roots: ShadowRoot[]) {
+  const from = element.shadowRoot
+  if (!from || clone.shadowRoot || customElements.get(clone.localName)) return
+  const originals = [...from.querySelectorAll('*')]
+  if (originals.length > MAX_SOURCE_ELEMENTS) return
+  const to = clone.attachShadow({ mode: 'open' })
+  to.append(...[...from.childNodes].map((child) => child.cloneNode(true)))
+  // Constructed style sheets aren't among the nodes
+  if (from.adoptedStyleSheets?.length) to.adoptedStyleSheets = from.adoptedStyleSheets
+  roots.push(from)
+  const copies = [...to.querySelectorAll('*')]
+  originals.forEach((original, i) => copyShadow(original, copies[i], roots))
+  for (const script of to.querySelectorAll('script')) script.remove()
+}
+
 function hasVisibleContent(element: Element, style: CSSStyleDeclaration) {
+  if (element.shadowRoot?.childElementCount) return true
   if (/^(IMG|VIDEO|CANVAS|SVG|PICTURE)$/i.test(element.tagName)) return true
   if (!isTransparent(style.backgroundColor) || style.backgroundImage !== 'none') return true
   for (const child of element.childNodes) {
@@ -452,6 +470,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
   const media: MediaPair[] = []
   const sealed: Element[] = []
   const loose: Loose[] = []
+  const shadows: ShadowRoot[] = []
   const scrollers: Array<[HTMLElement, HTMLElement]> = []
   const fields: Array<[Field, Field]> = []
   const loading: Array<() => Promise<unknown>> = []
@@ -492,6 +511,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
     hasContent ||= style.visibility !== 'hidden' && hasVisibleContent(element, style)
     replaceId(clone, element.id)
     detachControl(clone)
+    copyShadow(element, clone, shadows)
     for (const [, url] of style.backgroundImage.matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
       loading.push(() => {
         const image = new Image()
@@ -553,7 +573,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       new Promise((resolve) => setTimeout(resolve, MAX_READY_WAIT)),
     ])
   // A pruned copy only covers its region, so it has to be cloned again once the glass leaves it
-  return { source, root, grows: grows(source), media, sealed, loose, scrollers, scrolled: new Map<Element, { top: number; left: number; start: { top: number; left: number } }>(), fields, space: space as HTMLElement | null, ready, kept, above, region: pruned ? region : undefined }
+  return { source, root, grows: grows(source), media, sealed, loose, shadows, scrollers, scrolled: new Map<Element, { top: number; left: number; start: { top: number; left: number } }>(), fields, space: space as HTMLElement | null, ready, kept, above, region: pruned ? region : undefined }
 }
 
 // Make a clone a static picture, placed with left/top by the copy. Drop the original's own offsets,
@@ -898,6 +918,7 @@ function createBackdropCopy(glass: Glass) {
     return !overlaps(element.getBoundingClientRect(), active.region, active.source.getBoundingClientRect())
   }
 
+  const observed = { subtree: true, childList: true, attributes: true, characterData: true }
   const observe = (source: HTMLElement) => {
     observer?.disconnect()
     observer = new MutationObserver((records) => {
@@ -914,7 +935,7 @@ function createBackdropCopy(glass: Glass) {
         return
       }
     })
-    observer.observe(source, { subtree: true, childList: true, attributes: true, characterData: true })
+    observer.observe(source, observed)
   }
 
   // Off-screen glass can't be seen, so it skips re-cloning and aligning until it comes back near the viewport.
@@ -964,6 +985,8 @@ function createBackdropCopy(glass: Glass) {
       return
     }
     if (found.source !== active?.source) observe(found.source)
+    // Changes in a shadow root don't reach the page around it
+    for (const root of found.shadows) observer?.observe(root, observed)
     if (!active) {
       active = found
       glass.layer.insertBefore(found.root, own)
