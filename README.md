@@ -30,7 +30,7 @@ import { Vaso } from 'vaso'
 function App() {
   return (
     <Vaso radius={16} depth={1.2} blur={0.5} outset={12}>
-      <p>This text sits under a liquid glass</p>
+      <p>This text sits on liquid glass</p>
     </Vaso>
   )
 }
@@ -42,7 +42,7 @@ function App() {
 
 | Prop | Type | Default | Range | Description |
 |------|------|---------|-------|-------------|
-| `children` | `React.ReactNode` | - | - | Content rendered on top of the glass. Without children, set `width` and `height` to size the glass |
+| `children` | `React.ReactNode` | - | - | Content rendered on top of the glass, always sharp. Without children, set `width` and `height` to size the glass |
 | `component` | `string \| React.ComponentType` | `'div'` | - | The element or component to render as the glass root, e.g. `'span'` for inline glass |
 | `width` | `number` | `undefined` | - | Explicit width of the glass element (overrides child element size) |
 | `height` | `number` | `undefined` | - | Explicit height of the glass element (overrides child element size) |
