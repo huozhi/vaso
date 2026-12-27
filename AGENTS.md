@@ -13,6 +13,7 @@ binding), the demo site in `site/`, docs for users in `README.md`, `site/public/
 Chromium on `main`.
 
 - `behavior.spec.mjs`, `server.spec.mjs`: what the API promises
+- `memory.spec.mjs`: detached elements and group maps when loading falls behind
 - `layouts.spec.mjs`: glass over about 50 kinds of pages, each against a picture of itself. When a page looks wrong through
   the glass, add how it's built here first
 - `random.spec.mjs`: the same with made up pages, to find what nobody thought of

@@ -1160,7 +1160,7 @@ function createBackdropCopy(glass: Glass) {
     // copied. The clone shares the page's stylesheets, so refreshing those values is all it needs. Reading
     // them walks the ancestors' computed styles, so it runs every frame only while a transition may be
     // changing them, and a few times a second otherwise
-    const transitioning = now - lastTransition < TRANSITION_WINDOW && !!lastTransitionTarget?.contains(active.source)
+    const transitioning = now - lastTransition < TRANSITION_WINDOW && !!lastTransitionTarget?.deref()?.contains(active.source)
     const due = placeDirty || transitioning || now - lastSignatureCheck >= SIGNATURE_INTERVAL
     if (due) {
       lastSignatureCheck = now
@@ -1268,10 +1268,11 @@ const invalidateAll = () => {
 // When a CSS transition last started anywhere on the page: copies follow the styles they copied closely meanwhile
 // Only transitions on the source or above it can change what a copy inherits (a theme switch), so the element counts
 let lastTransition = -Infinity
-let lastTransitionTarget: Element | null = null
+// A transition can be the last event before a whole route unmounts.
+let lastTransitionTarget: WeakRef<Element> | null = null
 const onTransition = (event: Event) => {
   lastTransition = performance.now()
-  lastTransitionTarget = event.target instanceof Element ? event.target : null
+  lastTransitionTarget = event.target instanceof Element ? new WeakRef(event.target) : null
 }
 
 function watchStyles() {
