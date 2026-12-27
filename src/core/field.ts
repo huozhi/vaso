@@ -57,6 +57,9 @@ export const SHADOW_REACH = 22
 const FAR = 1e4
 // The map is smooth, so a coarse grid is enough
 const MAX_FIELD_CELLS = 70_000
+// How many cells the map's blue channel takes from inside to outside. It's a distance rather than the coverage, which
+// stays exact when a coarse map is drawn larger, and the filter turns it into a sharp edge
+const EDGE_CELLS = 4
 
 /** The distance field and its outward normals on a coarse grid, plus the displacement map drawn from them */
 export class Field {
@@ -167,8 +170,13 @@ export class Field {
     }
   }
 
-  /** Displacement map: R/G hold the offset (light bends inward at the bezel), B the coverage that cuts out the
-   * shape, A stays opaque so the offsets survive premultiplication. Returned as an uncompressed BMP blob URL:
+  /** How much steeper the map's blue channel has to be to go from inside to outside within a pixel */
+  get sharpness() {
+    return EDGE_CELLS / this.scale
+  }
+
+  /** Displacement map: R/G hold the offset (light bends inward at the bezel), B the distance to the edge that cuts out
+   * the shape, A stays opaque so the offsets survive premultiplication. Returned as an uncompressed BMP blob URL:
    * building it is a byte copy, cheap enough for every frame of an animation. The caller revokes it.
    * The offsets are fractions of the one at the rim of the `widest` bezel.
    * `crop` limits the image to those cells, [col0, row0, col1, row1); `effects` add displacement (ripples, presses) */
@@ -183,8 +191,8 @@ export class Field {
       for (let x = x0; x <= x1; x++) {
         const i = y * cols + x
         const d = grid[i]
-        const coverage = Math.min(Math.max(0.5 - d * s, 0), 1)
-        if (coverage <= 0) continue
+        const inside = Math.min(0.5 - (d * s) / EDGE_CELLS, 1)
+        if (inside <= 0) continue
         const depth = -d
         let dx = 0
         let dy = 0
@@ -202,7 +210,7 @@ export class Field {
         const o = i * 4
         data[o] = 128 + dx * 127
         data[o + 1] = 128 + dy * 127
-        data[o + 2] = coverage * 255
+        data[o + 2] = inside * 255
       }
     }
     return this.toBmpUrl(crop ?? [0, 0, this.cols, this.rows])
