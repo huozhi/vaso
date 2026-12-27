@@ -49,7 +49,16 @@ const check = (mode, name, ok, detail = '') => {
 }
 
 const box = 'position:absolute;width:160px;height:160px;'
-const PAGE = `<!doctype html><body style="margin:0"><div style="position:relative;width:900px;height:400px;background:#fff">
+const PAGE = `<!doctype html><style>
+  #by-id { position: absolute; left: 720px; top: 10px; width: 170px; height: 100px; background: #000 }
+  .by-class { background: #fff }
+  #by-id, #by-list { outline: 0 solid red }
+  #by-list { outline-color: blue }
+  #by-id, i { color: red }
+  i { color: blue }
+  i:not(#by-list) { opacity: .5 }
+  #by-id b { position: absolute; left: 85px; top: 0; width: 85px; height: 100%; background: #808080 }
+</style><body style="margin:0"><div style="position:relative;width:900px;height:400px;background:#fff">
   <div id="text" style="${box}left:20px;top:20px;height:40px;font:700 24px/40px Arial;color:#000">Sharp text</div>
   <div id="percent" style="${box}left:200px;top:20px;border-radius:50%"></div>
   <div id="pixels" style="${box}left:380px;top:20px;border-radius:80px"></div>
@@ -69,6 +78,8 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
 <div style="position:relative;width:900px;height:120px;background:#fff">
   ${['drawing', 'drawn'].map((id, i) => `<canvas id="${id}" width="180" height="100" style="position:absolute;left:${20 + i * 200}px;top:10px"></canvas><div id="over-${id}" style="${box}left:${30 + i * 200}px;top:35px;height:50px"></div>`).join('')}
   <iframe src="/frame.html" style="position:absolute;left:420px;top:10px;width:180px;height:100px;border:0"></iframe>
+  <div id="by-id" class="by-class"><b>&nbsp;</b><i id="by-list"></i></div>
+  <div id="over-id" style="${box}left:720px;top:20px;width:160px;height:80px"></div>
   <div id="over-frame" style="${box}left:430px;top:35px;height:50px"></div>
 </div></body>`
 
@@ -111,7 +122,7 @@ for (const mode of args.modes) {
       draw()
     }
     await new Promise((resolve) => setTimeout(resolve, 100))
-    for (const id of ['over-drawing', 'over-drawn', 'over-frame']) make(id, { variant: 'clear', specular: false })
+    for (const id of ['over-drawing', 'over-drawn', 'over-frame', 'over-id']) make(id, { variant: 'clear', specular: false })
     make('white', { tone: 'dark', specular: false })
     make('black', { tone: 'light', specular: false })
     for (const [id, fluidity] of [['stiff', 0], ['soft', 2]]) make(id, { variant: 'clear', pressable: true, ripple: true, elastic: true, fluidity })
@@ -243,6 +254,16 @@ for (const mode of args.modes) {
   check(mode, 'glass shows WebGL that keeps drawing', under[0] < 30, under.join(' '))
   check(mode, 'WebGL that has stopped', under[1] < 30, under.join(' '))
   check(mode, 'and another document, loaded once', under[2] < 30 && frames === 1, `${under.join(' ')}, loaded ${frames} times`)
+  // A copy has no ids, but looks as if it had: the element's own styles, those below it, and an id's weight over a class's
+  const byId = []
+  for (const x of [740, 850]) byId.push(await pixels({ x, y: 450, width: 12, height: 12 }, 'middle'))
+  check(mode, 'styles written for an id reach the glass', byId[0] < 30 && byId[1] > 100 && byId[1] < 160, byId.join(' '))
+  const own = await page.evaluate(() => {
+    const { color, opacity, outlineColor } = getComputedStyle(document.getElementById('by-list'))
+    return [color, opacity, outlineColor].join(' ')
+  })
+  check(mode, 'and leave the page itself alone', own === 'rgb(0, 0, 255) 1 rgb(0, 0, 255)', own)
+  check(mode, 'without a second element of that id', (await page.evaluate(() => document.querySelectorAll('#by-id').length)) === 1)
   await page.evaluate(() => (document.getElementById('over-frame').style.left = '680px'))
   await page.waitForTimeout(400)
   check(mode, 'and refracts again away from it', !(await page.evaluate(() => document.querySelector('#over-frame > [data-vaso] > span > span')?.style.opacity)))
