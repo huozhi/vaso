@@ -3,7 +3,6 @@
 
 import { test } from '@playwright/test'
 import { expectFlat } from './flat.mjs'
-import { SAFARI_27 } from './helpers.mjs'
 
 // What's behind the glass, or [that, options]:
 //   scroll, inner   how far the window, or the element `.s`, is scrolled before the glass is added
@@ -11,7 +10,6 @@ import { SAFARI_27 } from './helpers.mjs'
 //   before, run     runs in the page before the glass is added, or afterwards
 //   known           a bug that's still there in Safari. The test is then expected to fail, and complains once it
 //                   passes: take the mark out with the fix
-//   hidden          that bug can't be seen in Safari 27 for now, because of another one
 const G = '<div id="glass"></div>'
 const F = '<div id="glass" style="position:fixed"></div>'
 const fill = 'background:linear-gradient(120deg,#8cf,#fc8 60%,#c4f)'
@@ -22,7 +20,7 @@ const PAGES = {
   'floating bar': `<header style="position:fixed;inset:0 0 auto">${G}</header><main><section>${words.repeat(4).replaceAll('style="', 'style="background:#036;')}</section></main>`,
   'floating bar with a logo': [`<header style="position:fixed;inset:0 0 auto">${G}<b>Logo</b></header><main><section>${words.repeat(4).replaceAll('style="', 'style="background:#036;')}</section></main>`, { known: 'white: only looks one level deep for what is behind' }],
   'words beside the glass': [`<div>A word${G}</div><section>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</section>`, { known: 'takes the word for all there is behind' }],
-  'glass in a grid cell': [`<div style="display:grid;grid-template-columns:1fr 1fr"><div>Menu${G}</div><div>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</div></div>`, { known: 'shows its own cell, not the one beside it', hidden: true }],
+  'glass in a grid cell': [`<div style="display:grid;grid-template-columns:1fr 1fr"><div>Menu${G}</div><div>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</div></div>`, { known: 'shows its own cell, not the one beside it' }],
   'margin in a scaled box': [`<div style="transform:scale(.8)"><div style="margin:30px 13px;width:252px;height:187px;${fill}"></div></div>${G}`, { known: 'the picture is out of place' }],
   'plain box': box(words.repeat(3)),
   'body, colors': `<div style="height:500px;${fill}">${words.repeat(3)}</div>${G}`,
@@ -76,9 +74,8 @@ const PAGES = {
 }
 
 for (const [name, page] of Object.entries(PAGES)) {
-  const [html, { known, hidden, ...options } = {}] = [page].flat()
+  const [html, { known, ...options } = {}] = [page].flat()
   test(name, async ({ page, browserName }) => {
-    test.skip(browserName === 'webkit' && !!hidden, `hidden: ${SAFARI_27}`)
     test.fail(browserName === 'webkit' && !!known, known)
     await expectFlat(page, html, options)
   })
