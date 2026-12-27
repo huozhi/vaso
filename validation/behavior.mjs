@@ -84,6 +84,24 @@ const PAGE = `<!doctype html><style>
 </div></body>`
 
 const playwright = await loadPlaywright()
+// Notes which pictures have loaded, and every map a filter is given
+const MAPS = `<!doctype html><script>
+  const loaded = new Set()
+  const { get, set } = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')
+  Object.defineProperty(HTMLImageElement.prototype, 'src', { get, set(src) {
+    this.addEventListener('load', () => loaded.add(src), { once: true, capture: true })
+    set.call(this, src)
+  } })
+  new MutationObserver((records) => {
+    for (const { target, oldValue } of records) {
+      const href = target.getAttribute('href')
+      if (target.tagName !== 'feImage' || !href || href === oldValue || !window.maps) continue
+      maps.shown++
+      if (!loaded.has(href)) maps.early++
+    }
+  }).observe(document, { subtree: true, attributeFilter: ['href'], attributeOldValue: true })
+</script><body style="background:#8cf"><div id="glass" style="position:absolute;left:20px;top:20px;width:300px;height:140px;border-radius:40px"></div>`
+
 // Safari and Firefox put a copy of what's behind the glass into the page, which must not take part in it
 const FORM = `<!doctype html><form><div style="position:relative;height:300px;background:#8cf">
   <input name="who" value="me"><input name="needed" required value="x"><input type="radio" name="r" value="a" checked><input type="radio" name="r" value="b">
@@ -100,6 +118,7 @@ for (const mode of args.modes) {
   await page.route('http://vaso.test/**', (route) => {
     const url = route.request().url()
     if (url.endsWith('core.js')) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(dist, 'core.js'), 'utf8') })
+    if (url.endsWith('/maps')) return route.fulfill({ contentType: 'text/html', body: MAPS })
     if (url.endsWith('/form')) return route.fulfill({ contentType: 'text/html', body: FORM })
     if (!url.endsWith('frame.html')) return route.fulfill({ contentType: 'text/html', body: PAGE })
     frames++
@@ -287,6 +306,45 @@ for (const mode of args.modes) {
     return document.querySelectorAll('[data-vaso], [data-vaso-root] > svg').length
   })
   check(mode, 'destroy removes everything', left === 0, `${left} left`)
+
+  // A filter without its map draws no refraction, so a map put in before it has loaded is a flash. It's over too soon for
+  // a screenshot, so every map that goes in is checked instead
+  await page.goto('http://vaso.test/maps')
+  const early = await page.evaluate(async () => {
+    const { createGlass, createGlassGroup } = await import('/core.js')
+    const glass = document.getElementById('glass')
+    const frames = async (count, step) => {
+      for (let i = 0; i < count; i++) {
+        step(i)
+        await new Promise(requestAnimationFrame)
+      }
+    }
+    const results = []
+    const watch = async (name, run) => {
+      window.maps = { shown: 0, early: 0 }
+      await run()
+      results.push([name, window.maps])
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    const single = createGlass(glass, { pressable: true, ripple: true })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const press = (type) => glass.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, clientX: 150, clientY: 80, pointerId: 1 }))
+    await watch('a press', async () => {
+      press('pointerdown')
+      await frames(15, () => {})
+      press('pointerup')
+      await frames(25, () => {})
+    })
+    await watch('a resize', () => frames(40, (i) => (glass.style.width = `${300 + i}px`)))
+    single.destroy()
+    glass.innerHTML = '<div style="position:absolute;width:90px;height:90px"></div><div style="position:absolute;width:90px;height:90px"></div>'
+    const group = createGlassGroup(glass, { smooth: 40 })
+    for (const member of [...glass.children].slice(0, 2)) group.add(member, { radius: 45 })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await watch('merging', () => frames(40, (i) => (glass.children[1].style.left = `${180 - i * 3}px`)))
+    return results
+  })
+  for (const [name, { shown, early: count }] of early) check(mode, `${name} never shows a map that hasn't loaded`, shown > 0 && !count, `${count} of ${shown}`)
 
   await page.goto('http://vaso.test/form')
   const [form, glazed] = await page.evaluate(async () => {

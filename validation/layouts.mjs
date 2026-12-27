@@ -1,6 +1,5 @@
-// Glass over a page has to look like glass over a flat picture of that page: the same pixels are behind it. So every page
-// here makes its own right answer. It's photographed without the glass, that picture is put behind a second glass, and
-// the two glasses are compared. A page that's built in a new way only has to be added to PAGES.
+// Glass over a page has to look like glass over a flat picture of that page (see flat.mjs), and must leave the page as it
+// was. A page that's built in a new way only has to be added to PAGES.
 //
 // Chromium refracts what's really there and passes by nature; Safari and Firefox refract a copy, which can go wrong.
 //
@@ -8,15 +7,17 @@
 //
 // Needs `pnpm build`, but no server. The pictures land in --out: <mode>-<page>-is.png and -should.png
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { here, loadPlaywright, MODES, parseArgs, table } from './lib.mjs'
+import { overFlat, toleranceOf } from './flat.mjs'
+import { loadPlaywright, MODES, parseArgs, table } from './lib.mjs'
 
 // What's behind the glass, or [that, options]:
 //   scroll, inner   how far the window, or the element `.s`, is scrolled before the glass is added
 //   later           how far `.s` is scrolled afterwards
 //   before, run     runs in the page before the glass is added, or afterwards
-//   known           why this one is expected to be wrong in Safari and Firefox
+//   known           a problem that's still there in Safari and Firefox, in a few words. Fixing it fails the check until
+//                   this is taken out, so what's marked is what's left to do
 const G = '<div id="glass"></div>'
 const F = '<div id="glass" style="position:fixed"></div>'
 const fill = 'background:linear-gradient(120deg,#8cf,#fc8 60%,#c4f)'
@@ -24,6 +25,11 @@ const T = 'font:700 60px/1.1 Arial;margin:0'
 const words = `<p style="${T};color:#fff">Glass <span style="color:#c00">over</span> words and <span style="color:#060">more</span></p>`
 const box = (inner, css = '') => `<div style="position:relative;height:400px;overflow:hidden;${fill};${css}">${inner}${G}</div>`
 const PAGES = {
+  'floating bar': `<header style="position:fixed;inset:0 0 auto">${G}</header><main><section>${words.repeat(4).replaceAll('style="', 'style="background:#036;')}</section></main>`,
+  'floating bar with a logo': [`<header style="position:fixed;inset:0 0 auto">${G}<b>Logo</b></header><main><section>${words.repeat(4).replaceAll('style="', 'style="background:#036;')}</section></main>`, { known: 'white: only looks one level deep for what is behind' }],
+  'words beside the glass': [`<div>A word${G}</div><section>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</section>`, { known: 'takes the word for all there is behind' }],
+  'glass in a grid cell': [`<div style="display:grid;grid-template-columns:1fr 1fr"><div>Menu${G}</div><div>${words.repeat(3).replaceAll('style="', 'style="background:#036;')}</div></div>`, { known: 'shows its own cell, not the one beside it' }],
+  'margin in a scaled box': [`<div style="transform:scale(.8)"><div style="margin:30px 13px;width:252px;height:187px;${fill}"></div></div>${G}`, { known: 'the picture is out of place' }],
   'plain box': box(words.repeat(3)),
   'body, colors': `<div style="height:500px;${fill}">${words.repeat(3)}</div>${G}`,
   'body, absolute': `<div style="position:absolute;inset:0;${fill}">${words.repeat(3)}</div>${G}`,
@@ -75,110 +81,25 @@ const PAGES = {
   'shadow dom': [box('<div class="host" style="height:300px"></div>'), { known: 'a copy has no shadow roots', before: () => { document.querySelector('.host').attachShadow({ mode: 'open' }).innerHTML = '<p style="font:700 60px Arial;color:#c00;background:#fd6">Shadow content here and here</p>' } }],
 }
 
-const HEAD = '<!doctype html><meta charset="utf-8"><style>body{margin:0}#glass{position:absolute;left:100px;top:100px;width:340px;height:150px;border-radius:50px;z-index:5}</style>'
-const VIEW = { width: 800, height: 500 }
-// Share of the glass that may differ, in %. Chromium posing as Safari draws the rim differently over long content
-const toleranceOf = (mode) => (MODES[mode].userAgent ? 5 : 1)
-const SETTLE = 450
-
 const args = parseArgs({ only: '' })
 const only = args.only && args.only.split(',')
 const names = Object.keys(PAGES).filter((name) => !only || only.includes(name))
-const core = readFileSync(path.join(here, '../dist/core.js'), 'utf8')
 const playwright = await loadPlaywright()
 
-const addGlass = async (page) => {
-  await page.evaluate(async () => {
-    const { createGlass } = await import('/core.js')
-    createGlass(document.getElementById('glass'), { variant: 'clear' })
-  })
-  await page.waitForTimeout(SETTLE)
-}
-const scrollInner = (page, top) => page.evaluate((top) => void (document.querySelector('.s').scrollTop = top), top)
-
-/** Share of the glass where no pixel nearby has the right color, in %. Runs in the page */
-async function difference({ is, should, glass }) {
-  const read = async (png) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${png}`
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = glass.width
-    canvas.height = glass.height
-    const context = canvas.getContext('2d')
-    context.drawImage(image, -glass.left, -glass.top)
-    return context.getImageData(0, 0, canvas.width, canvas.height)
-  }
-  const [a, b] = [await read(is), await read(should)]
-  const { width, height } = a
-  const apart = (i, j) => Math.max(...[0, 1, 2].map((channel) => Math.abs(a.data[i * 4 + channel] - b.data[j * 4 + channel])))
-  let wrong = 0
-  let all = 0
-  for (let y = 4; y < height - 4; y++) {
-    for (let x = 4; x < width - 4; x++) {
-      // The label of a glass with content isn't in the picture
-      if (glass.label && Math.abs(x - width / 2) < 40) continue
-      all++
-      let best = 255
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) best = Math.min(best, apart(y * width + x, (y + dy) * width + x + dx))
-      if (best > 40) wrong++
-    }
-  }
-  return (wrong / all) * 100
-}
-
 async function check(browser, mode, name) {
-  const [, options = {}] = [PAGES[name]].flat()
-  const page = await browser.newPage({ viewport: VIEW, userAgent: MODES[mode].userAgent })
-  page.setDefaultTimeout(8000)
-  await page.route('http://vaso.test/**', (route) => {
-    const { pathname } = new URL(route.request().url())
-    if (pathname === '/core.js') return route.fulfill({ contentType: 'text/javascript', body: core })
-    return route.fulfill({ contentType: 'text/html', body: HEAD + (pathname === '/page' ? [PAGES[name]].flat()[0] : '') })
-  })
-  await page.goto('http://vaso.test/page')
-  if (options.before) await page.evaluate(options.before)
-  if (options.scroll) await page.evaluate((top) => scrollTo(0, top), options.scroll)
-  if (options.inner) await scrollInner(page, options.inner)
-  await addGlass(page)
-  if (options.run) await page.evaluate(options.run)
-  if (options.later) await scrollInner(page, options.later)
-  if (options.run || options.later) await page.waitForTimeout(SETTLE)
-  const is = await page.screenshot()
-
-  // The same view without the glass, which still takes up its room
-  const glass = await page.evaluate(() => {
-    const element = document.getElementById('glass')
-    const { left, top, width, height } = element.getBoundingClientRect()
-    element.style.setProperty('opacity', '0', 'important')
-    return { left, top, width, height, scale: width / element.offsetWidth, label: !!element.textContent && element.tagName === 'BUTTON' }
-  })
-  await page.waitForTimeout(100)
-  const flat = await page.screenshot()
-
-  await page.goto('http://vaso.test/flat')
-  await page.evaluate(
-    async ({ png, glass: { left, top, width, height, scale }, view }) => {
-      document.body.innerHTML = `<div style="position:relative;overflow:hidden;width:${view.width}px;height:${view.height}px"><img style="position:absolute;left:0;top:0"><div id="glass"></div></div>`
-      const image = document.querySelector('img')
-      image.src = `data:image/png;base64,${png}`
-      await image.decode()
-      const px = { left, top, width: width / scale, height: height / scale }
-      for (const [side, value] of Object.entries(px)) document.getElementById('glass').style[side] = `${value}px`
-      if (scale !== 1) Object.assign(document.getElementById('glass').style, { transform: `scale(${scale})`, transformOrigin: '0 0' })
-    },
-    { png: flat.toString('base64'), glass, view: VIEW },
-  )
-  await addGlass(page)
-  const should = await page.screenshot()
-  const off = await page.evaluate(difference, { is: is.toString('base64'), should: should.toString('base64'), glass })
-  await page.close()
-
+  const [html, options = {}] = [PAGES[name]].flat()
+  const { wrong, changed, errors, is, should } = await overFlat(browser, mode, html, options)
   const file = path.join(args.out, `${mode}-${name.replace(/\W+/g, '-')}`)
-  writeFileSync(`${file}-is.png`, is)
-  writeFileSync(`${file}-should.png`, should)
-  const wrong = off > toleranceOf(mode)
-  return { mode, page: name, 'wrong %': off.toFixed(1), result: !wrong ? 'ok' : options.known && mode !== 'chromium' ? `known: ${options.known}` : 'FAILED' }
+  if (is) writeFileSync(`${file}-is.png`, is)
+  if (should) writeFileSync(`${file}-should.png`, should)
+  const problems = [
+    ...(wrong === null ? ['the glass is out of view'] : wrong > toleranceOf(mode) ? [`${wrong.toFixed(1)} % looks wrong`] : []),
+    ...changed.map((what) => `changes the page: ${what}`),
+    ...errors,
+  ].join('; ')
+  const known = mode !== 'chromium' && options.known
+  const result = known ? (problems ? `known: ${known}` : `FAILED: this works now, take out \`known\``) : problems ? `FAILED: ${problems}` : 'ok'
+  return { mode, page: name, result }
 }
 
 const rows = []
@@ -188,7 +109,7 @@ for (const mode of args.modes) {
   const results = {}
   const work = async () => {
     for (let name; (name = waiting.shift()); ) {
-      results[name] = await check(browser, mode, name).catch((error) => ({ mode, page: name, 'wrong %': '', result: `FAILED ${error.message.split('\n')[0]}` }))
+      results[name] = await check(browser, mode, name).catch((error) => ({ mode, page: name, result: `FAILED: ${error.message.split('\n')[0]}` }))
     }
   }
   await Promise.all([work(), work(), work(), work()])
@@ -196,4 +117,6 @@ for (const mode of args.modes) {
   rows.push(...names.map((name) => results[name]))
 }
 table(rows)
+const known = new Set(rows.filter(({ result }) => result.startsWith('known')).map(({ page }) => page))
+if (known.size) console.log(`\n${known.size} known problems left`)
 process.exit(rows.some(({ result }) => result.startsWith('FAILED')) ? 1 : 0)

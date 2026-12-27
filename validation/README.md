@@ -38,8 +38,9 @@ requests to other sites locally (remote photos turn gray, fonts fall back), `--h
 | Script | Checks | Fails when |
 | --- | --- | --- |
 | `smoke.mjs` | Loads the homepage, screenshots every demo, reports each glass's rendering path | Page errors, or anything `probe.js` flags |
-| `behavior.mjs` | What the API promises, on small pages of its own: content above the glass, corner radius, keyboard presses, `asChild`, `elastic`, `opacity`, contrast of the tones, the names from before 1.2, forms behind the glass, cleanup. Needs `pnpm build`, not the site | Any of those |
+| `behavior.mjs` | What the API promises, on small pages of its own: content above the glass, corner radius, keyboard presses, `asChild`, `elastic`, `opacity`, contrast of the tones, the names from before 1.2, forms behind the glass, no map shown before it has loaded (a flash), cleanup. Needs `pnpm build`, not the site | Any of those |
 | `layouts.mjs` | Pages built in about 50 ways, each against a flat picture of itself: the same pixels behind the glass have to look the same through it. Needs `pnpm build`, not the site | More than 1 % of the glass differs |
+| `random.mjs` | Makes up 160 pages and tests them like `layouts.mjs`; other numbers with `--from`. Needs `pnpm build`, not the site | A page goes wrong that isn't in its list of known problems |
 | `search.mjs` | Types into Liquid search: one highlight per match, the bar's two pieces merged, highlights leave on clear, frame rate while typing | Any of those |
 | `compare.mjs` | One demo in every mode, motion reduced, diffed against the first mode | Never; read the table and sheets |
 | `perf.mjs` | Frame rate and main thread time (Chromium modes) for one demo, in autoplay and at rest | Never; compare runs |
@@ -67,12 +68,19 @@ in both of them shows no difference.
 | Question | Check |
 | --- | --- |
 | Does the glass show what's really there? | `layouts.mjs`. When a page looks wrong through the glass, add how it's built to `PAGES` first, see it fail, then fix it |
+| What did nobody think of? | `random.mjs`, with a new `--from` now and then |
 | Does the API do what it says, and leave the page alone? | `behavior.mjs` |
 | Is it good glass, whoever made it? | `site/public/spec.mjs`, on `/spec` or any other page |
 | Did a refactor change anything? | `ab.mjs`, and only then |
 
 Run `layouts.mjs` and `behavior.mjs` with `--modes chromium,webkit,firefox` before a release: Chromium refracts the
 real page, so on its own it can't fail the first one.
+
+## Known problems
+
+A problem that's found goes into the checks before it's fixed: as a page with `known` in `layouts.mjs`, or by number in
+`KNOWN` in `random.mjs`. The check passes while the problem is there and fails once it's gone, until the mark is taken
+out. So the marks are the list of what's left to fix, and fixing one is a change to `src/` with a mark removed.
 
 ## `probe.js`: diagnostics in any browser
 
