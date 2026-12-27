@@ -13,6 +13,7 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
+import { createElastic, type Edges, elasticAmount, watchScroll } from './elastic'
 import { tintOf, type Tone, type Variant, withVariant } from './look'
 import {
   BEZEL_RATIO,
@@ -64,6 +65,9 @@ export type GlassOptions = {
   pressable?: boolean
   /** Send a ripple through the glass from every tap. Off when the visitor prefers reduced motion */
   ripple?: boolean
+  /** Stretch like a drop while the glass moves, whatever moves it. A number scales the effect, 1 being `true`. Off
+   * when the visitor prefers reduced motion */
+  elastic?: boolean | number
 }
 
 export type Glass = {
@@ -101,6 +105,7 @@ type Settings = {
   tint?: string
   pressable: boolean
   ripple: boolean
+  elastic: number
 }
 
 let glassCount = 0
@@ -120,8 +125,11 @@ function settle(given: GlassOptions): Settings {
     tint: tintOf(options),
     pressable: options.pressable ?? false,
     ripple: options.ripple ?? false,
+    elastic: elasticAmount(options.elastic),
   }
 }
+
+const NO_EDGES: Edges = { top: 0, right: 0, bottom: 0, left: 0 }
 
 /** What the glass needs from its root: something to position the layer by, and a stacking context that keeps the layer
  * under the root's content. Framework bindings render this on the server */
@@ -199,7 +207,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   let filterPrimitives: Primitive[] = []
   let copyWrap: HTMLElement | null = null
   let copyLayer: HTMLElement | null = null
-  let detachCopy: (() => void) | null = null
+  let detachCopy: ReturnType<typeof attachBackdropCopy> | null = null
   let destroyed = false
 
   // The tint over a backdrop copy, which covers the layer's own background
@@ -214,15 +222,27 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   let lastFrame = 0
   // While pressed or rippling, the map is redrawn every frame with the press and ripples in it
   const touch = createTouch(root, () => settings, (x, y) => toGlass(x, y), () => animate())
+  const elastic = createElastic()
+  // How far each side reaches past the glass at rest while it moves
+  let stretch = NO_EDGES
 
   const settleLater = () => {
     clearTimeout(settleTimer)
     settleTimer = setTimeout(() => measure(true), RESIZE_SETTLE_MS)
   }
 
-  const measure = (settled = false) => {
+  // The outset, plus the stretch of a moving glass
+  const sides = (): Edges => ({
+    top: settings.top + stretch.top,
+    right: settings.right + stretch.right,
+    bottom: settings.bottom + stretch.bottom,
+    left: settings.left + stretch.left,
+  })
+
+  // `settled`: the size has stopped changing. `changing`: it's known to be in motion
+  const measure = (settled = false, changing = false) => {
     if (destroyed) return
-    const { top, right, bottom, left } = settings
+    const { top, right, bottom, left } = sides()
     // offsetWidth/Height ignore CSS transforms, matching the filter's local coordinates
     const width = Math.max(1, (settings.width ?? root.offsetWidth) + left + right)
     const height = Math.max(1, (settings.height ?? root.offsetHeight) + top + bottom)
@@ -231,6 +251,8 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
 
     const prev = geometry
     if (prev && !(settled && prev.stale) && prev.width === width && prev.height === height && prev.radius === radius) {
+      // A stretch can move the glass without resizing it
+      if (changing) render()
       return
     }
     const bezel = (Math.min(width, height) / 2) * BEZEL_RATIO
@@ -238,7 +260,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     // A change right after another one is part of a continuous resize (dragging, animating). Drawing and
     // encoding a map for every intermediate size is wasted work, so stretch the last one until it settles
     const now = performance.now()
-    const resizing = !settled && !!prev && now - lastChange < RESIZE_SETTLE_MS
+    const resizing = !settled && !!prev && (changing || now - lastChange < RESIZE_SETTLE_MS)
     lastChange = now
     clearTimeout(settleTimer)
 
@@ -259,7 +281,8 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
 
   const render = () => {
     if (destroyed) return
-    const { top, right, bottom, left, depth, blur, dispersion, specular, tint } = settings
+    const { top, right, bottom, left } = sides()
+    const { depth, blur, dispersion, specular, tint } = settings
     const useSvgFilter = svgSupported && !!geometry?.href
     const useCopyFilter = copyMode && !!geometry?.href
 
@@ -370,18 +393,41 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     )
   }
 
+  // Everything that animates: presses, ripples, stretching. It stops when nothing does, except
+  // that elastic glass has to keep watching where it is
+  let visible = true
   const live = (now: number) => {
     frame = 0
     if (destroyed || !geometry) return
     const t = now / 1000
-    touch.step(t, Math.min(0.05, t - (lastFrame || t)))
-    const { width, height, radius } = geometry
-    const bezel = (Math.min(width, height) / 2) * BEZEL_RATIO
-    const active = touch.active()
-    lastFrame = active ? t : 0
-    liveHref = active ? drawLiveMap(width, height, radius, bezel, touch.effect(t, pressLens(width, height))) : null
-    render()
-    if (active) animate()
+    const elapsed = lastFrame ? t - lastFrame : 0
+    const dt = Math.min(0.05, elapsed)
+    lastFrame = t
+    let changed = false
+
+    if (touch.active()) {
+      touch.step(t, dt)
+      const { width, height, radius } = geometry
+      const bezel = (Math.min(width, height) / 2) * BEZEL_RATIO
+      liveHref = touch.active() ? drawLiveMap(width, height, radius, bezel, touch.effect(t, pressLens(width, height))) : null
+      changed = true
+    }
+
+    if (settings.elastic && visible) {
+      elastic.step(root.getBoundingClientRect(), settings.elastic, elapsed)
+      const next = elastic.moving() ? elastic.edges(root.offsetWidth, root.offsetHeight) : NO_EDGES
+      if (next.top !== stretch.top || next.right !== stretch.right || next.bottom !== stretch.bottom || next.left !== stretch.left) {
+        stretch = next
+        measure(false, true)
+        // Measuring has rendered, and the copy has to follow the glass within the same frame
+        detachCopy?.refresh()
+        changed = false
+      }
+    }
+
+    if (changed) render()
+    if (touch.active() || (settings.elastic && visible)) animate()
+    else lastFrame = 0
   }
   const animate = () => {
     if (!frame) frame = requestAnimationFrame(live)
@@ -392,7 +438,40 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     const box = root.getBoundingClientRect()
     const sx = box.width ? root.offsetWidth / box.width : 1
     const sy = box.height ? root.offsetHeight / box.height : 1
-    return { x: (x - box.left) * sx + settings.left, y: (y - box.top) * sy + settings.top }
+    const { top, left } = sides()
+    return { x: (x - box.left) * sx + left, y: (y - box.top) * sy + top }
+  }
+
+  // Elastic glass watches its position every frame, but only while it's on screen
+  let stopWatching: (() => void) | null = null
+  const watchElastic = () => {
+    if (!settings.elastic === !stopWatching) return
+    if (stopWatching) {
+      stopWatching()
+      stopWatching = null
+      visible = true
+      elastic.reset()
+      if (stretch !== NO_EDGES) {
+        stretch = NO_EDGES
+        measure()
+      }
+      return
+    }
+    const unwatchScroll = watchScroll()
+    const visibility =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting
+            elastic.reset()
+            if (visible) animate()
+          }, { rootMargin: '100px' })
+    visibility?.observe(root)
+    stopWatching = () => {
+      unwatchScroll()
+      visibility?.disconnect()
+    }
+    animate()
   }
 
   // A pointer light only changes the rim, so it skips everything else
@@ -407,6 +486,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   observer?.observe(root)
   measure()
   if (!geometry) render()
+  watchElastic()
 
   return {
     id,
@@ -433,6 +513,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
         unwatch()
         unwatch = null
       }
+      watchElastic()
       render()
     },
     destroy() {
@@ -440,6 +521,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
       cancelAnimationFrame(frame)
       unwatch?.()
       touch.destroy()
+      stopWatching?.()
       observer?.disconnect()
       clearTimeout(settleTimer)
       detachCopy?.()

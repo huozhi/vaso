@@ -37,6 +37,7 @@ reference for props, defaults and browser behavior.
 - Glass that should merge (a button peeling off a toolbar, highlights that touch): put the `<Vaso>` pieces in one
   `<VasoGroup smooth={…}>` and move them with CSS. Don't build blob shapes by hand.
 - Tactile controls: `<Vaso pressable ripple>`. Rim that follows the cursor: `light="pointer"`.
+- Glass that travels (a tab pill, a draggable lens): add `elastic` instead of animating its width by hand.
 - Animate position and scale with CSS transforms on a wrapper; they cost nothing. `<Vaso>` forwards `ref`.
 
 ## Make sure it shows
