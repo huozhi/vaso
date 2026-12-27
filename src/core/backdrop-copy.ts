@@ -81,7 +81,8 @@ const INHERITED_PROPERTIES = [
 
 type MediaPair =
   | { type: 'video'; source: HTMLVideoElement; clone: HTMLCanvasElement; drawnTime?: number }
-  | { type: 'canvas'; source: HTMLCanvasElement; clone: HTMLCanvasElement }
+  /** `seen`: something has been read from it. Until then it may show what can't be read (see isBlind) */
+  | { type: 'canvas'; source: HTMLCanvasElement; clone: HTMLCanvasElement; seen?: boolean }
 
 type Glass = {
   wrapper: HTMLElement
@@ -149,6 +150,9 @@ const contains = (rect: DOMRect, region: Region, sourceRect: DOMRect) =>
 
 // Replaced elements would load (or play) again if cloned, so their placeholders are plain boxes
 const REPLACED = /^(IMG|VIDEO|AUDIO|IFRAME|OBJECT|EMBED|PICTURE|CANVAS)$/
+
+// Other documents. They can't be drawn into the copy, and cloning one would load its page again
+const SEALED = /^(IFRAME|OBJECT|EMBED)$/
 
 // Stands in for a subtree that isn't behind the glass: an empty, invisible box of the same size, so the
 // content that is behind the glass keeps its place
@@ -230,9 +234,9 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
   const clones = new Map<Element, Element>()
   let pruned = false
   const build = (element: Element, whole: boolean) => {
-    const clone = element === source ? cloneRoot(source) : (element.cloneNode(false) as Element)
+    const clone = element === source ? cloneRoot(source) : SEALED.test(element.tagName) ? placeholderFor(element) : (element.cloneNode(false) as Element)
     clones.set(element, clone)
-    if (clones.size > MAX_SOURCE_ELEMENTS) return clone
+    if (clones.size > MAX_SOURCE_ELEMENTS || SEALED.test(element.tagName)) return clone
     for (const child of element.childNodes) {
       if (!(child instanceof Element)) {
         clone.appendChild(child.cloneNode(false))
@@ -260,6 +264,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
   // Content painted above the glass, left out of the copy
   const above: Element[] = []
   const media: MediaPair[] = []
+  const sealed: Element[] = []
   const loading: Array<() => Promise<unknown>> = []
   let hasContent = false
 
@@ -314,7 +319,9 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       clone.replaceWith(mirror)
       media.push({ type: 'video', source: element, clone: mirror })
     } else if (element instanceof HTMLCanvasElement && clone instanceof HTMLCanvasElement) {
-      media.push({ type: 'canvas', source: element, clone })
+      media.push(mirrorCanvas(element, clone))
+    } else if (SEALED.test(element.tagName) && style.visibility !== 'hidden') {
+      sealed.push(element)
     }
   })
 
@@ -336,7 +343,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       new Promise((resolve) => setTimeout(resolve, MAX_READY_WAIT)),
     ])
   // A pruned copy only covers its region, so it has to be cloned again once the glass leaves it
-  return { source, root, media, ready, kept, above, region: pruned ? region : undefined }
+  return { source, root, media, sealed, ready, kept, above, region: pruned ? region : undefined }
 }
 
 // Make a clone a static picture, placed with left/top by the copy. Drop the original's own offsets,
@@ -430,7 +437,7 @@ function findBackdrop(glass: Glass): Clone | null {
   const paintsBehind = (child: Element) =>
     child !== glass.wrapper &&
     !isGlassInternal(child) &&
-    (/^(IMG|VIDEO|CANVAS|PICTURE)$/i.test(child.tagName) || isPainted(getComputedStyle(child))) &&
+    (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/i.test(child.tagName) || isPainted(getComputedStyle(child))) &&
     intersects(child.getBoundingClientRect(), glassRect)
   // Cloning scans every element of an ancestor, so only ancestors that could be the backdrop are cloned on the way
   // up; the ones passed over are cloned afterwards, nearest first, only if none could
@@ -481,6 +488,34 @@ function fitVideo(video: HTMLVideoElement, width: number, height: number) {
 // WebKit gives an accelerated canvas a compositing layer of its own, which the copy's filter doesn't reach, so glass over
 // a canvas showed it unrefracted. A canvas that says it's read often isn't accelerated there. Videos are mirrored into one
 const mirrorContext = (canvas: HTMLCanvasElement) => canvas.getContext('2d', { willReadFrequently: isWebKit() })
+
+// The latest mirror of each canvas. A new copy starts from it: a WebGL canvas that has stopped drawing can't be read again
+const mirrors = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+
+function mirrorCanvas(source: HTMLCanvasElement, clone: HTMLCanvasElement): MediaPair {
+  const last = mirrors.get(source)
+  if (last?.width && last.height) mirrorContext(clone)?.drawImage(last, 0, 0)
+  mirrors.set(source, clone)
+  return { type: 'canvas', source, clone }
+}
+
+let probe: CanvasRenderingContext2D | null = null
+
+/** Whether nothing has been drawn on a canvas */
+function isBlank(canvas: HTMLCanvasElement) {
+  if (!canvas.width || !canvas.height) return true
+  probe ??= Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d', { willReadFrequently: true })
+  if (!probe) return false
+  probe.clearRect(0, 0, 16, 16)
+  try {
+    probe.drawImage(canvas, 0, 0, 16, 16)
+    return !probe.getImageData(0, 0, 16, 16).data.some((value) => value)
+  } catch {
+    // A cross-origin picture can't be read, so there is one. The probe can't be used again either
+    probe = null
+    return false
+  }
+}
 
 function syncMedia(media: MediaPair[]) {
   for (const pair of media) {
@@ -585,6 +620,7 @@ function createBackdropCopy(glass: Glass) {
   let stylesChanged = false
   let lastBuild = -Infinity
   let signature = ''
+  let blind = false
   let appliedClipPath = ''
   // What the copy was last aligned to, and whether it has to be aligned again regardless
   let placedKey = ''
@@ -884,6 +920,20 @@ function createBackdropCopy(glass: Glass) {
     moveObserver.observe(node, { attributes: true, attributeFilter: ['style', 'class'] })
   }
 
+  // Whether the glass is over something the copy can't show: another document, or a WebGL canvas that hasn't drawn since
+  // the glass was added. The copy would show a gap there, so it hides, and the real backdrop shows through, frosted
+  const isBlind = ({ sealed, media }: Clone) => {
+    const rect = glass.container.getBoundingClientRect()
+    return (
+      sealed.some((element) => intersects(element.getBoundingClientRect(), rect)) ||
+      media.some((pair) => {
+        if (pair.type !== 'canvas' || pair.seen) return false
+        pair.seen = !isBlank(pair.clone)
+        return !pair.seen && intersects(pair.source.getBoundingClientRect(), rect)
+      })
+    )
+  }
+
   const update = (now: number) => {
     if (!glass.container.isConnected || !visible) return
     if ((domChanged || stylesChanged) && now - lastBuild >= RECLONE_INTERVAL) build(now)
@@ -894,7 +944,8 @@ function createBackdropCopy(glass: Glass) {
     // them walks the ancestors' computed styles, so it runs every frame only while a transition may be
     // changing them, and a few times a second otherwise
     const transitioning = now - lastTransition < TRANSITION_WINDOW && !!lastTransitionTarget?.contains(active.source)
-    if (placeDirty || transitioning || now - lastSignatureCheck >= SIGNATURE_INTERVAL) {
+    const due = placeDirty || transitioning || now - lastSignatureCheck >= SIGNATURE_INTERVAL
+    if (due) {
       lastSignatureCheck = now
       syncOwn()
       const sourceStyle = getComputedStyle(active.source)
@@ -913,6 +964,13 @@ function createBackdropCopy(glass: Glass) {
     const c = glass.container.getBoundingClientRect()
     const r = active.source.getBoundingClientRect()
     const key = `${c.left},${c.top},${c.width},${c.height},${r.left},${r.top},${r.width},${r.height}`
+    if (due || blind || key !== placedKey) {
+      const next = isBlind(active)
+      if (next !== blind) {
+        blind = next
+        glass.layer.style.opacity = blind ? '0' : ''
+      }
+    }
     if (placeDirty || key !== placedKey) {
       placeDirty = false
       placedKey = key
@@ -936,7 +994,14 @@ function createBackdropCopy(glass: Glass) {
     if (glass.container.isConnected && visible) place()
   }
 
-  return { update, dispose, invalidate, refresh }
+  // Canvases again, once the page has drawn this frame
+  const syncCanvases = () => {
+    if (!glass.container.isConnected || !visible) return
+    const canvases = [active, pending].flatMap((clone) => clone?.media.filter((pair) => pair.type === 'canvas') ?? [])
+    syncMedia(canvases)
+  }
+
+  return { update, dispose, invalidate, refresh, syncCanvases }
 }
 
 // One animation loop for every glass with a copy
@@ -947,6 +1012,24 @@ let stylesObserver: MutationObserver | null = null
 function tick(now: number) {
   for (const copy of copies) copy.update(now)
   frame = copies.size ? requestAnimationFrame(tick) : 0
+  afterFrame ??= createAfterFrame()
+  afterFrame()
+}
+
+// A WebGL canvas can only be read between the page drawing it and the end of that frame. Frame callbacks run in the order
+// they were requested, and pages request the next one while drawing, so one requested in a task after the frame comes last
+let afterFrame: (() => void) | null = null
+function createAfterFrame() {
+  const { port1, port2 } = new MessageChannel()
+  let waiting = false
+  port1.onmessage = () => requestAnimationFrame(() => {
+    waiting = false
+    for (const copy of copies) copy.syncCanvases()
+  })
+  return () => {
+    if (!waiting) port2.postMessage(0)
+    waiting = true
+  }
 }
 
 const invalidateAll = () => copies.forEach((copy) => copy.invalidate())
@@ -983,6 +1066,7 @@ export function attachBackdropCopy(glass: Glass) {
     copy.dispose()
     glass.layer.style.backgroundColor = ''
     glass.layer.style.clipPath = ''
+    glass.layer.style.opacity = ''
     if (!copies.size) {
       stylesObserver?.disconnect()
       stylesObserver = null
