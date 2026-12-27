@@ -1,0 +1,41 @@
+name: Test
+
+# Safari is where glass goes wrong, so that's what a pull request waits for. Chromium follows on main
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push makes the run before it pointless
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BROWSER: ${{ github.event_name == 'pull_request' && 'webkit' || 'chromium' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps $BROWSER
+      - run: pnpm test --project server --project $BROWSER
+
+      # What each glass looked like, and should have
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: report
+          path: playwright-report
+          retention-days: 7

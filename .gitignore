@@ -4,3 +4,5 @@ dist
 .DS_Store
 
 validation/out
+test-results
+playwright-report

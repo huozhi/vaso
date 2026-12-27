@@ -1,5 +1,7 @@
 # Validation
 
+The tests are in `test/` and run with `pnpm test`. These scripts are for the rest, and need the site.
+
 Scripts for checking vaso in real browsers: what renders, whether it matches across browsers, and how fast it runs.
 They drive the homepage demos with [Playwright](https://playwright.dev), so they test the library the way people
 use it. Agents can run them unattended: each prints a table and exits non-zero when a check fails.
@@ -7,9 +9,8 @@ use it. Agents can run them unattended: each prints a table and exits non-zero w
 ## Setup
 
 ```sh
-pnpm add -D playwright                          # once
-npx playwright install chromium webkit firefox  # the engines you want
-pnpm dev                                        # the site, on http://localhost:3000
+pnpm exec playwright install  # once
+pnpm dev                      # the site, on http://localhost:3000
 ```
 
 Point the scripts at another server with `--url` or `VASO_URL`.
@@ -38,8 +39,6 @@ requests to other sites locally (remote photos turn gray, fonts fall back), `--h
 | Script | Checks | Fails when |
 | --- | --- | --- |
 | `smoke.mjs` | Loads the homepage, screenshots every demo, reports each glass's rendering path | Page errors, or anything `probe.js` flags |
-| `behavior.mjs` | What the API promises, on small pages of its own: content above the glass, corner radius, keyboard presses, `asChild`, `elastic`, `opacity`, contrast of the tones, the names from before 1.2, forms behind the glass, cleanup. Needs `pnpm build`, not the site | Any of those |
-| `layouts.mjs` | Pages built in about 50 ways, each against a flat picture of itself: the same pixels behind the glass have to look the same through it. Needs `pnpm build`, not the site | More than 1 % of the glass differs |
 | `search.mjs` | Types into Liquid search: one highlight per match, the bar's two pieces merged, highlights leave on clear, frame rate while typing | Any of those |
 | `compare.mjs` | One demo in every mode, motion reduced, diffed against the first mode | Never; read the table and sheets |
 | `perf.mjs` | Frame rate and main thread time (Chromium modes) for one demo, in autoplay and at rest | Never; compare runs |
@@ -57,22 +56,6 @@ node validation/ab.mjs --base http://localhost:3001 --head http://localhost:3000
 For `ab.mjs`, serve the base build from a second checkout (`git worktree add ../vaso-base main`, then
 `pnpm build && pnpm devjar dev site --port 3001` there). Run it once with the same URL on both sides first: demos animated by time rather than
 by input (Materials, Liquid touch) differ from themselves a little, and that's the noise to ignore.
-
-## Which check to reach for
-
-The same pixels behind the glass have to look the same through it. That is the one thing that's true of all glass, and
-it lets a page make its own right answer: a picture of itself. Comparing two builds can't do that, since a bug that's
-in both of them shows no difference.
-
-| Question | Check |
-| --- | --- |
-| Does the glass show what's really there? | `layouts.mjs`. When a page looks wrong through the glass, add how it's built to `PAGES` first, see it fail, then fix it |
-| Does the API do what it says, and leave the page alone? | `behavior.mjs` |
-| Is it good glass, whoever made it? | `site/public/spec.mjs`, on `/spec` or any other page |
-| Did a refactor change anything? | `ab.mjs`, and only then |
-
-Run `layouts.mjs` and `behavior.mjs` with `--modes chromium,webkit,firefox` before a release: Chromium refracts the
-real page, so on its own it can't fail the first one.
 
 ## `probe.js`: diagnostics in any browser
 

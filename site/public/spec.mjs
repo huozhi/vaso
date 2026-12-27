@@ -377,8 +377,10 @@ async function main(argv) {
   let playwright
   try {
     // From the project it runs in, wherever this file is
-    const found = await import(pathToFileURL(createRequire(`${process.cwd()}/spec.mjs`).resolve('playwright')).href)
-    playwright = found.default ?? found
+    const { resolve } = createRequire(`${process.cwd()}/spec.mjs`)
+    const find = async (name) => import(pathToFileURL(resolve(name)).href)
+    const found = await find('playwright').catch(() => find('@playwright/test'))
+    playwright = found.chromium ? found : found.default
   } catch {
     throw new Error('Playwright is missing: npm install -D playwright && npx playwright install chromium webkit firefox')
   }

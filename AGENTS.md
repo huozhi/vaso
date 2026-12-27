@@ -8,11 +8,20 @@ binding), the demo site in `site/`, docs for users in `README.md`, `site/public/
 
 ## Checking changes
 
-Browser checks live in `validation/` (see its README). With the site running:
+`pnpm test` builds the package and runs `test/` with Playwright in Chromium and WebKit (once:
+`pnpm exec playwright install`). `pnpm test layouts --project webkit` runs a part of it. CI runs WebKit on every PR, and
+Chromium on `main`.
 
-- `node validation/behavior.mjs`: what the API promises, on pages of its own (needs `pnpm build`, not the site)
-- `node validation/layouts.mjs --modes chromium,webkit,firefox`: glass over about 50 kinds of pages, each against a picture of itself (needs
-  `pnpm build`, not the site)
+- `behavior.spec.mjs`, `server.spec.mjs`: what the API promises
+- `layouts.spec.mjs`: glass over about 50 kinds of pages, each against a picture of itself. When a page looks wrong through
+  the glass, add how it's built here first
+- `random.spec.mjs`: the same with made up pages, to find what nobody thought of
+
+A bug that isn't fixed yet is marked with `test.fail()` (`known` and `KNOWN` in the last two). Its test runs, is expected to
+fail, and complains once it passes: take the mark out with the fix.
+
+Scripts for what needs a person or the site live in `validation/` (see its README). With the site running:
+
 - `node site/public/spec.mjs http://localhost:3000/spec`: the liquid glass spec at `/spec`, rules and test in one file
 - `node validation/smoke.mjs`: every demo loads, renders and reports no problems
 - `node validation/search.mjs`: merging glass end to end
