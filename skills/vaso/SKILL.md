@@ -25,6 +25,11 @@ reference for props, defaults and browser behavior.
   glass with no refraction. Props next to a variant win over it. Tuning by hand, controls: depth 1–1.5, blur 0.3–1. Lenses: depth 2–3. Panels: depth 0.2–0.5,
   blur 4–8. Negative depth makes a concave lens.
 
+## Readable text
+
+- Text on glass over a photo or unknown content: `tone="dark"` (white text) or `tone="light"` (black text). It shades
+  the glass enough for WCAG AA. For a brand color use `tint`, with some transparency, and check the contrast.
+
 ## Merging, press and light
 
 - Glass that should merge (a button peeling off a toolbar, highlights that touch): put the `<Vaso>` pieces in one

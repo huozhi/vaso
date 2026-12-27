@@ -55,6 +55,8 @@ function App() {
 | `dispersion` | `number \| false` | `0.5` | `0-3.0` | Spectral (rainbow) dispersion along the refracting edge, like Figma's glass. Scales with the glass size and fades out as `depth` approaches 0 |
 | `specular` | `number \| false` | `0.5` | `0-1.0` | Intensity of the specular rim highlight |
 | `light` | `number \| 'pointer'` | top left | `0-360` | Where the light comes from: an angle in degrees (0 above, 90 right), or `'pointer'` to follow the cursor |
+| `tint` | `string` | - | - | A color laid over the glass. Any CSS color, variables included, usually with some transparency |
+| `tone` | `'light' \| 'dark'` | - | - | Shades the glass and sets the text color to match, at a contrast of 4.5:1 or more over any backdrop. `dark` is smoky glass with white text. `tint` replaces the shade, `style.color` the text color |
 | `pressable` | `boolean` | `false` | - | Swell under a press or the Space and Enter keys, with a small lens forming under the finger. Settles without overshoot with reduced motion |
 | `ripple` | `boolean` | `false` | - | Send a ripple through the glass from every tap. Off with reduced motion |
 
@@ -69,10 +71,10 @@ group follows them every frame.
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `smooth` | `number` | `24` | Width of the liquid neck between members, in px. `0` joins them without blending |
-| `variant`, `depth`, `blur`, `dispersion`, `specular`, `light` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
+| `variant`, `depth`, `blur`, `dispersion`, `specular`, `light`, `tint`, `tone` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
-Members keep their own `outset` and `radius`; the group's props decide how the glass looks. The other glass props (`depth`, `blur`, `light`, ...) belong on the group, and members don't support `pressable` or `ripple` yet; setting them on a member logs a warning in development. In Safari and Firefox the
+Members keep their own `outset` and `radius`; the group's props decide how the glass looks. The other glass props (`depth`, `blur`, `tint`, ...) belong on the group, and members don't support `pressable` or `ripple` yet; setting them on a member logs a warning in development. In Safari and Firefox the
 group refracts a copy of the backdrop, like a single `<Vaso>` does there.
 
 ### Browser Support
@@ -107,7 +109,8 @@ const member = group.add(document.querySelector('.search-button'))
 member.remove()
 ```
 
-Options are the props above, without `component` and `children`. `createGlassGroup` works in every browser, with the same backdrop copy as `createGlass` in Safari and Firefox. The element's own content stays on top of
+Options are the props above, without `component` and `children`. `tone` only shades the glass here; `toneStyle(tone)`
+returns the matching text styles. `createGlassGroup` works in every browser, with the same backdrop copy as `createGlass` in Safari and Firefox. The element's own content stays on top of
 the glass.
 
 ## Examples
@@ -178,10 +181,10 @@ Members that touch melt into one shape. Here a button sits beside a bar; widen i
 
 ### Frosted panel
 
-A high `blur` with a bright rim reads as frosted glass.
+A high `blur` with a bright rim reads as frosted glass. `tone` keeps the text readable whatever is behind it.
 
 ```tsx
-<Vaso variant="frosted" radius={20}>
+<Vaso variant="frosted" tone="dark" radius={20}>
   <div className="p-4">Settings</div>
 </Vaso>
 ```

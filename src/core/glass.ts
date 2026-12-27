@@ -13,7 +13,7 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
-import { type Variant, withVariant } from './look'
+import { tintOf, type Tone, type Variant, withVariant } from './look'
 import {
   BEZEL_RATIO,
   cornerRadius,
@@ -55,6 +55,11 @@ export type GlassOptions = {
   /** Where the light comes from: an angle in degrees (0 above, 90 right) or 'pointer' to follow the cursor.
    * Default top left */
   light?: Light
+  /** A color laid over the glass. Any CSS color, usually with some transparency */
+  tint?: string
+  /** Shade the glass so text reads on it over any backdrop: `dark` for light text, `light` for dark text. `tint`
+   * replaces the shade. It doesn't set the text color, see `toneStyle` */
+  tone?: Tone
   /** Swell under a press, with a small lens forming under the finger. Settles without overshoot when the visitor prefers reduced motion */
   pressable?: boolean
   /** Send a ripple through the glass from every tap. Off when the visitor prefers reduced motion */
@@ -93,6 +98,7 @@ type Settings = {
   dispersion: number | false
   specular: number | false
   light?: Light
+  tint?: string
   pressable: boolean
   ripple: boolean
 }
@@ -111,6 +117,7 @@ function settle(given: GlassOptions): Settings {
     dispersion: options.dispersion ?? 0.5,
     specular: options.specular ?? 0.5,
     light: options.light,
+    tint: tintOf(options),
     pressable: options.pressable ?? false,
     ripple: options.ripple ?? false,
   }
@@ -137,6 +144,8 @@ export function initialGlassStyle(options: GlassOptions) {
     overflow: 'hidden',
     backdropFilter: frost,
     WebkitBackdropFilter: frost,
+    // Left out rather than empty: React 18 reports an empty value as a server/client mismatch
+    ...(s.tint ? { backgroundColor: s.tint } : undefined),
     boxShadow: createSpecularShadow(s.specular),
     // Inherit so CSS radius changes (late stylesheets, toggled classes) apply without re-measuring
     borderRadius: s.radius != null ? `${s.radius}px` : 'inherit',
@@ -193,6 +202,8 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   let detachCopy: (() => void) | null = null
   let destroyed = false
 
+  // The tint over a backdrop copy, which covers the layer's own background
+  let tintLayer: HTMLElement | null = null
   let liveHref: string | null = null
   // The copy's CSS filter: the SVG filter, then the frost
   let copyBlur = 0
@@ -248,7 +259,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
 
   const render = () => {
     if (destroyed) return
-    const { top, right, bottom, left, depth, blur, dispersion, specular } = settings
+    const { top, right, bottom, left, depth, blur, dispersion, specular, tint } = settings
     const useSvgFilter = svgSupported && !!geometry?.href
     const useCopyFilter = copyMode && !!geometry?.href
 
@@ -284,12 +295,24 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     style.boxShadow = createSpecularShadow(specular, settings.light === undefined ? undefined : lightAngle(settings.light, root.getBoundingClientRect()))
     const size = 1 + PRESS_SWELL * touch.value()
     style.transform = Math.abs(size - 1) > 0.0001 ? `scale(${size})` : ''
+    style.backgroundColor = useCopyFilter ? '' : tint ?? ''
     style.borderRadius = settings.radius != null ? `${settings.radius}px` : 'inherit'
 
     if (useCopyFilter && geometry) {
       if (!copyWrap || !copyLayer) {
         ;({ wrap: copyWrap, layer: copyLayer } = createCopyLayer())
         glassLayer.appendChild(copyWrap)
+      }
+      if (tint) {
+        if (!tintLayer) {
+          tintLayer = document.createElement('span')
+          Object.assign(tintLayer.style, { position: 'absolute', inset: '0', borderRadius: 'inherit' })
+          glassLayer.appendChild(tintLayer)
+        }
+        tintLayer.style.backgroundColor = tint
+      } else {
+        tintLayer?.remove()
+        tintLayer = null
       }
       const layerStyle = copyLayer.style
       layerStyle.width = `${geometry.width}px`
@@ -422,6 +445,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
       detachCopy?.()
       svg?.remove()
       copyWrap?.remove()
+      tintLayer?.remove()
       if (ownsContainer) glassLayer.remove()
     },
   }
