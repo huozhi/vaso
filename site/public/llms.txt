@@ -8,7 +8,7 @@
 - [README](https://github.com/huozhi/vaso/blob/main/README.md)
 - [Source and issues](https://github.com/huozhi/vaso)
 - [npm](https://www.npmjs.com/package/vaso)
-- [Liquid glass spec](https://vaso-react.vercel.app/spec.mjs): 7 rules and a test for any glass, in one file
+- [Liquid glass spec](https://vaso-react.vercel.app/spec.mjs): 8 rules and a test for any glass, in one file
 
 ## Install
 
