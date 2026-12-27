@@ -38,7 +38,8 @@ requests to other sites locally (remote photos turn gray, fonts fall back), `--h
 | Script | Checks | Fails when |
 | --- | --- | --- |
 | `smoke.mjs` | Loads the homepage, screenshots every demo, reports each glass's rendering path | Page errors, or anything `probe.js` flags |
-| `behavior.mjs` | What the API promises, on small pages of its own: content above the glass, corner radius, keyboard presses, `asChild`, `elastic`, `opacity`, contrast of the tones, the names from before 1.2, cleanup. Needs `pnpm build`, not the site | Any of those |
+| `behavior.mjs` | What the API promises, on small pages of its own: content above the glass, corner radius, keyboard presses, `asChild`, `elastic`, `opacity`, contrast of the tones, the names from before 1.2, forms behind the glass, cleanup. Needs `pnpm build`, not the site | Any of those |
+| `layouts.mjs` | Pages built in about 50 ways, each against a flat picture of itself: the same pixels behind the glass have to look the same through it. Needs `pnpm build`, not the site | More than 1 % of the glass differs |
 | `search.mjs` | Types into Liquid search: one highlight per match, the bar's two pieces merged, highlights leave on clear, frame rate while typing | Any of those |
 | `compare.mjs` | One demo in every mode, motion reduced, diffed against the first mode | Never; read the table and sheets |
 | `perf.mjs` | Frame rate and main thread time (Chromium modes) for one demo, in autoplay and at rest | Never; compare runs |

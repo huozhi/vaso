@@ -3,7 +3,7 @@
 // Those browsers ignore SVG filters in `backdrop-filter`, but do apply them through `filter`. So each
 // glass clones the content behind it into itself, keeps the clone aligned every frame, and refracts it.
 
-import { ID_ATTRIBUTE, refreshIdStyles, removeIdStyles, repeatIdStyles, replaceId } from './id-styles'
+import { ID_ATTRIBUTE, PSEUDO_ATTRIBUTE, refreshStyles, removeStyles, repeatStyles, replaceId } from './copy-styles'
 import { cornerRadius } from './optics'
 import { isWebKit } from './support'
 
@@ -181,9 +181,19 @@ function placeholderFor(element: Element) {
     visibility: 'hidden',
   })
   replaceId(placeholder, element.id)
+  detachControl(placeholder)
   // Not a glass anymore, so empty glass cleanup keeps it
   placeholder.removeAttribute(GLASS_ROOT_ATTRIBUTE)
   return placeholder
+}
+
+// Holds the place of something left out among its siblings, for rules that count them (`:nth-child()`)
+function standInFor(element: Element) {
+  const standIn = document.createElement(REPLACED.test(element.tagName) || element.tagName.includes('-') ? 'span' : element.tagName)
+  if (element.classList.length) standIn.className = element.classList.value
+  standIn.style.setProperty('display', 'none', 'important')
+  detachControl(standIn)
+  return standIn
 }
 
 const zIndexOf = (style: CSSStyleDeclaration) => (style.zIndex === 'auto' ? 0 : parseInt(style.zIndex, 10) || 0)
@@ -209,17 +219,89 @@ function cloneRoot(source: HTMLElement) {
   if (source !== document.body && source !== document.documentElement) return source.cloneNode(false) as HTMLElement
   const root = document.createElement('div')
   for (const { name, value } of source.attributes) root.setAttribute(name, value)
-  const style = getComputedStyle(source)
-  for (const property of style) {
-    // Computed colors are never `currentcolor`, and written out, <body>'s would paint the text of everything in it
-    const value = style.getPropertyValue(property)
-    root.style.setProperty(property, property.includes('color') && property !== 'color' && value === style.color ? 'currentcolor' : value)
-  }
+  writeStyle(root, getComputedStyle(source))
   return root
 }
 
+function writeStyle(element: HTMLElement, style: CSSStyleDeclaration) {
+  for (const property of style) {
+    // Computed colors are never `currentcolor`, and written out, <body>'s would paint the text of everything in it
+    const value = style.getPropertyValue(property)
+    element.style.setProperty(property, property.includes('color') && property !== 'color' && value === style.color ? 'currentcolor' : value)
+  }
+}
+
+// A page's background is often a `body::before` that's placed by the page or the window. Only an element can be put in
+// its place by hand (see isLoose), so it becomes one
+function clonePseudo(source: HTMLElement, root: HTMLElement, pseudo: 'before' | 'after'): Loose | null {
+  const style = getComputedStyle(source, `::${pseudo}`)
+  const position = style.position as Loose['position']
+  if (source !== document.body || style.content === 'none' || !/^(absolute|fixed)$/.test(position)) return null
+  if (position === 'absolute' && holds(getComputedStyle(source), false)) return null
+  const clone = document.createElement('span')
+  writeStyle(clone, style)
+  clone.textContent = style.content.match(/^"((?:\\.|[^"\\])*)"$/)?.[1] ?? ''
+  if (pseudo === 'before') root.prepend(clone)
+  else root.append(clone)
+  root.setAttribute(PSEUDO_ATTRIBUTE, `${root.getAttribute(PSEUDO_ATTRIBUTE) ?? ''} ${pseudo}`.trim())
+  const px = (...values: string[]) => values.reduce((sum, value) => sum + (parseFloat(value) || 0), 0)
+  // Its box without its transform, in the window
+  const rect = () => {
+    const s = getComputedStyle(source, `::${pseudo}`)
+    const inner = s.boxSizing === 'border-box'
+    const width = px(s.width, ...(inner ? [] : [s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth]))
+    const height = px(s.height, ...(inner ? [] : [s.paddingTop, s.paddingBottom, s.borderTopWidth, s.borderBottomWidth]))
+    const page = position === 'fixed' ? { x: 0, y: 0 } : { x: window.scrollX, y: window.scrollY }
+    return new DOMRect(px(s.left, s.marginLeft) - page.x, px(s.top, s.marginTop) - page.y, width, height)
+  }
+  return { rect, style: () => getComputedStyle(source, `::${pseudo}`), clone, position, transform: style.transform, left: 0, top: 0, x: 0, y: 0, size: '' }
+}
+
+type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+
+// A copied control must not take part in the page: its form would send it too, and wait for it to be filled in, and a
+// copied radio button or <details> would switch off the original of the same name
+function detachControl(clone: Element) {
+  if (/^(INPUT|TEXTAREA|SELECT|BUTTON|OUTPUT|FIELDSET|DETAILS|FORM)$/.test(clone.tagName)) {
+    clone.removeAttribute('name')
+    // No form has an empty id, so it belongs to none
+    if (!/^(DETAILS|FORM)$/.test(clone.tagName)) clone.setAttribute('form', '')
+  }
+  clone.removeAttribute('autofocus')
+  clone.removeAttribute('autoplay')
+}
+
+// What somebody typed or chose isn't in the attributes, and changes without a mutation
+function syncField([source, clone]: [Field, Field]) {
+  if (source instanceof HTMLSelectElement) {
+    const select = clone as HTMLSelectElement
+    if (select.selectedIndex !== source.selectedIndex) select.selectedIndex = source.selectedIndex
+    return
+  }
+  // A file can only be chosen by hand
+  if (source.type !== 'file' && clone.value !== source.value) clone.value = source.value
+  if (source instanceof HTMLInputElement) {
+    const input = clone as HTMLInputElement
+    if (input.checked !== source.checked) input.checked = source.checked
+    if (input.indeterminate !== source.indeterminate) input.indeterminate = source.indeterminate
+  }
+}
+
 /** A copied element that isn't placed by anything in the copy (see isLoose), and where it was last put */
-type Loose = { source: HTMLElement; clone: HTMLElement; fixed: boolean; left: number; top: number; x: number; y: number; size: string }
+type Loose = {
+  /** Where the original is, and its style */
+  rect: () => DOMRect
+  style: () => CSSStyleDeclaration
+  clone: HTMLElement
+  position: 'absolute' | 'fixed' | 'sticky'
+  /** The original's transform, if `rect` leaves it out */
+  transform?: string
+  left: number
+  top: number
+  x: number
+  y: number
+  size: string
+}
 
 // Whether positioned content inside an element is placed by it
 const holds = (style: CSSStyleDeclaration, fixed: boolean) =>
@@ -227,7 +309,10 @@ const holds = (style: CSSStyleDeclaration, fixed: boolean) =>
 
 // Positioned content may be placed by something further up than the source: the page, or the window. In the copy that
 // would be the copy's root, which is always positioned, or the glass itself, so it's put in its place by hand
-function isLoose(element: Element, source: Element, fixed: boolean) {
+function isLoose(element: Element, source: Element, position: string) {
+  // It sticks to a part of the page that scrolls, which the copy doesn't
+  if (position === 'sticky') return true
+  const fixed = position === 'fixed'
   for (let node = element.parentElement; node && node !== source; node = node.parentElement) {
     if (holds(getComputedStyle(node), fixed)) return false
   }
@@ -290,9 +375,8 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       if (!(child instanceof Element)) {
         clone.appendChild(child.cloneNode(false))
       } else if (child === glass.wrapper) {
-        if (/^(absolute|fixed)$/.test(getComputedStyle(child).position)) continue
-        space = placeholderFor(child) as HTMLElement
-        clone.appendChild(space)
+        if (/^(absolute|fixed)$/.test(getComputedStyle(child).position)) clone.appendChild(standInFor(child))
+        else clone.appendChild((space = placeholderFor(child) as HTMLElement))
       } else if (isGlassInternal(child)) {
         continue
       } else if (whole || kept.has(child)) {
@@ -301,6 +385,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
         clone.appendChild(build(child, true))
       } else if (child instanceof HTMLElement && /^(absolute|fixed)$/.test(getComputedStyle(child).position)) {
         // Out of flow, so leaving it out moves nothing that is behind the glass
+        clone.appendChild(standInFor(child))
         pruned = true
       } else {
         clone.appendChild(placeholderFor(child))
@@ -319,6 +404,8 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
   const media: MediaPair[] = []
   const sealed: Element[] = []
   const loose: Loose[] = []
+  const scrollers: Array<[HTMLElement, HTMLElement]> = []
+  const fields: Array<[Field, Field]> = []
   const loading: Array<() => Promise<unknown>> = []
   let hasContent = false
 
@@ -348,11 +435,13 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
     if (element === glass.wrapper || isGlassLayer || isAbove || style.display === 'none') {
       if (isAbove) above.push(element)
       removed.add(element)
-      clone.remove()
+      if (isGlassLayer) clone.remove()
+      else clone.replaceWith(standInFor(element))
       return
     }
     hasContent ||= style.visibility !== 'hidden' && hasVisibleContent(element, style)
     replaceId(clone, element.id)
+    detachControl(clone)
     for (const [, url] of style.backgroundImage.matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
       loading.push(() => {
         const image = new Image()
@@ -379,10 +468,12 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
     } else if (SEALED.test(element.tagName) && style.visibility !== 'hidden') {
       sealed.push(element)
     }
-    const fixed = style.position === 'fixed'
-    if (element !== source && (fixed || style.position === 'absolute') && isLoose(element, source, fixed)) {
-      loose.push({ source: element, clone: final, fixed, left: 0, top: 0, x: 0, y: 0, size: '' })
+    const position = style.position as Loose['position']
+    if (element !== source && /^(absolute|fixed|sticky)$/.test(position) && isLoose(element, source, position)) {
+      loose.push({ rect: () => element.getBoundingClientRect(), style: () => getComputedStyle(element), clone: final, position, left: 0, top: 0, x: 0, y: 0, size: '' })
     }
+    if (element.scrollTop || element.scrollLeft || /auto|scroll/.test(style.overflow)) scrollers.push([element, clone])
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)) fields.push([element, clone] as unknown as [Field, Field])
   })
 
   if (!hasContent) return null
@@ -393,11 +484,15 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
     else glassRoot.removeAttribute(GLASS_ROOT_ATTRIBUTE)
   }
 
+  for (const pseudo of ['before', 'after'] as const) {
+    const item = clonePseudo(source, root, pseudo)
+    if (item) loose.push(item)
+  }
   if (space) clones.set(glass.wrapper, space)
   dropEscapedMargin(source, clones)
   applySourceStyles(root, source)
   detachClone(root)
-  repeatIdStyles(root)
+  repeatStyles(root, source)
 
   // Resolves once images have decoded and videos have a frame, so swapping clones never flashes empty
   const ready = () =>
@@ -406,7 +501,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       new Promise((resolve) => setTimeout(resolve, MAX_READY_WAIT)),
     ])
   // A pruned copy only covers its region, so it has to be cloned again once the glass leaves it
-  return { source, root, media, sealed, loose, space: space as HTMLElement | null, ready, kept, above, region: pruned ? region : undefined }
+  return { source, root, media, sealed, loose, scrollers, scrolled: new Map<Element, { top: number; left: number; start: { top: number; left: number } }>(), fields, space: space as HTMLElement | null, ready, kept, above, region: pruned ? region : undefined }
 }
 
 // Make a clone a static picture, placed with left/top by the copy. Drop the original's own offsets,
@@ -812,15 +907,15 @@ function createBackdropCopy(glass: Glass) {
   const align = (clone: Clone, containerRect: DOMRect, scale: number) => {
     const sourceRect = clone.source.getBoundingClientRect()
     if (clone.space) Object.assign(clone.space.style, { width: `${glass.wrapper.offsetWidth}px`, height: `${glass.wrapper.offsetHeight}px` })
-    // The backdrop behind a scaled glass isn't scaled, but the copy inside it is: undo that with zoom.
+    // The backdrop behind a scaled glass may not be scaled, but the copy inside it is: undo that with zoom.
     // Zoom, not a transform: WebKit grows filter bounding boxes by child transforms. A zoomed element's
     // own lengths are in its zoomed units, so offsets are given in screen pixels divided by the zoom
-    const zoom = 1 / scale
+    const zoom = Math.round((visualScale(clone.source, sourceRect) / scale) * 1e4) / 1e4
     const x = (sourceRect.left - containerRect.left) / scale / zoom
     const y = (sourceRect.top - containerRect.top) / scale / zoom
     const size = `${clone.source.offsetWidth},${clone.source.offsetHeight},${zoom}`
     const next = `${x},${y},${size}`
-    if (next === clone.applied) return alignLoose(clone, sourceRect, containerRect)
+    if (next === clone.applied) return alignLoose(clone, sourceRect, containerRect, scale * zoom)
     if (!clone.applied?.endsWith(size)) clone.extent = undefined
     clone.applied = next
     clone.offset = { x: x * zoom, y: y * zoom }
@@ -831,31 +926,37 @@ function createBackdropCopy(glass: Glass) {
       height: `${clone.source.offsetHeight}px`,
       zoom: zoom === 1 ? '' : String(zoom),
     })
-    alignLoose(clone, sourceRect, containerRect)
+    alignLoose(clone, sourceRect, containerRect, scale * zoom)
     return true
   }
 
   // Fixed content is placed by the glass in the copy, everything else by the copy's root
-  const alignLoose = (clone: Clone, sourceRect: DOMRect, containerRect: DOMRect) => {
+  const alignLoose = (clone: Clone, sourceRect: DOMRect, containerRect: DOMRect, unit: number) => {
     let changed = false
     for (const item of clone.loose) {
-      const rect = item.source.getBoundingClientRect()
-      const origin = item.fixed ? containerRect : sourceRect
+      const rect = item.rect()
+      const origin = item.position === 'fixed' ? containerRect : sourceRect
       const x = rect.left - origin.left
       const y = rect.top - origin.top
       const size = `${rect.width},${rect.height}`
       if (x === item.x && y === item.y && size === item.size) continue
       const { style } = item.clone
       if (size !== item.size) {
-        const { width, height } = getComputedStyle(item.source)
-        Object.assign(style, { inset: '0 auto auto 0', margin: '0', minWidth: '0', minHeight: '0', maxWidth: 'none', maxHeight: 'none', transition: 'none', width, height })
+        Object.assign(style, { inset: '0 auto auto 0', transition: 'none' })
+        if (item.position === 'sticky') style.position = 'relative'
+        else {
+          const { width, height } = item.style()
+          Object.assign(style, { margin: '0', minWidth: '0', minHeight: '0', maxWidth: 'none', maxHeight: 'none', width, height })
+        }
         // Measured rather than worked out, since it may have a transform of its own
+        if (item.transform) style.transform = 'none'
         const placed = item.clone.getBoundingClientRect()
-        item.left = rect.left - placed.left
-        item.top = rect.top - placed.top
+        if (item.transform) style.transform = item.transform
+        item.left = (rect.left - placed.left) / unit
+        item.top = (rect.top - placed.top) / unit
       } else {
-        item.left += x - item.x
-        item.top += y - item.y
+        item.left += (x - item.x) / unit
+        item.top += (y - item.y) / unit
       }
       Object.assign(item, { x, y, size })
       Object.assign(style, { left: `${item.left}px`, top: `${item.top}px` })
@@ -863,6 +964,26 @@ function createBackdropCopy(glass: Glass) {
       changed = true
     }
     return changed
+  }
+
+  // Scrolls the copy along. Returns whether something the copy left out may have come into view
+  const syncScroll = (clone: Clone) => {
+    let away = false
+    for (const [source, copy] of clone.scrollers) {
+      const { scrollTop, scrollLeft } = source
+      const last = clone.scrolled.get(source)
+      if (last?.top === scrollTop && last.left === scrollLeft) continue
+      copy.style.scrollBehavior = 'auto'
+      copy.style.scrollSnapType = 'none'
+      copy.scrollTop = scrollTop
+      copy.scrollLeft = scrollLeft
+      const start = last?.start ?? { top: scrollTop, left: scrollLeft }
+      clone.scrolled.set(source, { top: scrollTop, left: scrollLeft, start })
+      const reach = Math.max(glass.container.offsetWidth, glass.container.offsetHeight) * REGION_MARGIN * 0.5
+      away ||= !!clone.region && Math.max(Math.abs(scrollTop - start.top), Math.abs(scrollLeft - start.left)) > reach
+      clone.extent = undefined
+    }
+    return away
   }
 
   // Copies the glass element's box again when what it paints has changed
@@ -1050,6 +1171,7 @@ function createBackdropCopy(glass: Glass) {
         glass.layer.style.backgroundColor = background
         applySourceStyles(active.root, active.source)
       }
+      repeatStyles(active.root, active.source)
     }
 
     // Most frames nothing has moved, which the two rects tell; aligning reads styles and walks ancestors, so
@@ -1058,8 +1180,8 @@ function createBackdropCopy(glass: Glass) {
     const c = glass.container.getBoundingClientRect()
     const r = active.source.getBoundingClientRect()
     let key = `${c.left},${c.top},${c.width},${c.height},${r.left},${r.top},${r.width},${r.height}`
-    for (const { source } of active.loose) {
-      const rect = source.getBoundingClientRect()
+    for (const item of active.loose) {
+      const rect = item.rect()
       key += `,${rect.left},${rect.top},${rect.width},${rect.height}`
     }
     if (due || blind || key !== placedKey) {
@@ -1076,6 +1198,10 @@ function createBackdropCopy(glass: Glass) {
     }
     syncMedia(active.media)
     if (pending) syncMedia(pending.media)
+    for (const clone of [active, pending]) {
+      clone?.fields.forEach(syncField)
+      if (clone && syncScroll(clone)) domChanged = true
+    }
     if (moving && performance.now() - lastChange > REST_DELAY) {
       moving = false
       applyResolution()
@@ -1131,7 +1257,7 @@ function createAfterFrame() {
 }
 
 const invalidateAll = () => {
-  refreshIdStyles()
+  refreshStyles()
   copies.forEach((copy) => copy.invalidate())
 }
 
@@ -1172,7 +1298,7 @@ export function attachBackdropCopy(glass: Glass) {
       stylesObserver?.disconnect()
       stylesObserver = null
       document.removeEventListener('transitionrun', onTransition, true)
-      removeIdStyles()
+      removeStyles()
     }
   }, { refresh: copy.refresh })
 }
