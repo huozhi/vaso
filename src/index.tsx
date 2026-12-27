@@ -174,11 +174,18 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
   /** Send a ripple through the glass from every tap. Off when the visitor prefers reduced motion */
   ripple?: boolean
 
-  /** Stretch like a drop while the glass moves, whatever moves it: CSS, a drag, an animation library. A number scales
-   * the effect, 1 being `true`. Off when the visitor prefers reduced motion
+  /** Stretch like a drop while the glass moves, whatever moves it: CSS, a drag, an animation library. Off when the
+   * visitor prefers reduced motion
    * @default false
    */
-  elastic?: boolean | number
+  elastic?: boolean
+
+  /** How strongly the glass reacts: how far `pressable` swells, `ripple` runs high and `elastic` stretches. 0 is rigid,
+   * 2 the most liquid
+   * @default 1
+   * @range 0-2.0
+   */
+  fluidity?: number
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
@@ -225,6 +232,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     pressable,
     ripple,
     elastic,
+    fluidity,
     style,
     ...htmlProps
   } = props
@@ -255,8 +263,9 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     pressable,
     ripple,
     elastic,
+    fluidity,
   }
-  const memberOptions = { outset, px, py, radius, pressable, ripple, elastic }
+  const memberOptions = { outset, px, py, radius, pressable, ripple, elastic, fluidity }
   const child = asChild ? React.Children.only(children) : null
   const slot = isValidElement<AnyProps>(child) ? child : null
   if (asChild && !slot) throw new Error('vaso: `asChild` needs a single element as its child.')

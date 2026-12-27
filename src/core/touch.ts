@@ -4,7 +4,10 @@ import type { MapEffect } from './optics'
 import { prefersReducedMotion } from './preferences'
 import { stepSpring } from './spring'
 
-export type TouchSettings = { pressable: boolean; ripple: boolean }
+export type TouchSettings = { pressable: boolean; ripple: boolean; fluidity: number }
+
+/** `fluidity` within its range, 0 to 2 */
+export const fluidityOf = (fluidity = 1) => Math.min(2, Math.max(0, fluidity))
 type Point = { x: number; y: number }
 
 // How long a ripple runs, and how fast and wide its ring is
@@ -96,8 +99,8 @@ export function createTouch(element: HTMLElement, settings: () => TouchSettings,
   for (const [type, listener] of listeners) element.addEventListener(type, listener)
 
   return {
-    /** How far the glass is pressed, 0 to 1, a little past either end while it settles */
-    value: () => swell.value,
+    /** How far the glass is pressed, 0 to its fluidity, a little past either end while it settles */
+    value: () => swell.value * settings().fluidity,
     active: () => target > 0 || swell.value !== 0 || ripples.length > 0,
     step(t: number, dt: number) {
       // A slightly underdamped spring, so the glass overshoots a little as it swells and settles. With reduced motion
@@ -108,7 +111,8 @@ export function createTouch(element: HTMLElement, settings: () => TouchSettings,
     },
     /** Adds the ripples, and the lens under the finger, to a displacement map */
     effect(t: number, lens: number): MapEffect {
-      const pressed = swell.value
+      const { fluidity } = settings()
+      const pressed = swell.value * fluidity
       return (x, y, inside, out) => {
         const edge = Math.min(1, Math.max(inside, 0) / 6)
         for (const r of ripples) {
@@ -118,7 +122,7 @@ export function createTouch(element: HTMLElement, settings: () => TouchSettings,
           const dist = Math.sqrt(dx * dx + dy * dy) || 1
           const u = (dist - age * RIPPLE_SPEED) / RIPPLE_WIDTH
           if (u < -3 || u > 3) continue
-          const wave = Math.sin(u * 2.2) * Math.exp(-u * u) * Math.exp(-age * 1.8) * 0.7 * edge
+          const wave = Math.sin(u * 2.2) * Math.exp(-u * u) * Math.exp(-age * 1.8) * 0.7 * fluidity * edge
           out.x += (dx / dist) * wave
           out.y += (dy / dist) * wave
         }
