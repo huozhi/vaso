@@ -3,6 +3,8 @@
 // Those browsers ignore SVG filters in `backdrop-filter`, but do apply them through `filter`. So each
 // glass clones the content behind it into itself, keeps the clone aligned every frame, and refracts it.
 
+import { cornerRadius } from './optics'
+
 /** Marks a glass's root element */
 export const GLASS_ROOT_ATTRIBUTE = 'data-vaso-root'
 /** Marks a glass's layer (the element carrying the filter), which clones leave out */
@@ -754,7 +756,7 @@ function createBackdropCopy(glass: Glass) {
     // copy's square corners. Read the radius live, since it may come from CSS. Stop short of the rim: refraction
     // spikes in its last pixel, which samples the far side of the glass and showed as a colored ring, and with
     // Chromium's backdrop the specular rim is drawn over that pixel anyway, so let it show through here too
-    const radius = Math.min(parseFloat(getComputedStyle(glass.container).borderTopLeftRadius) || 0, width / 2, height / 2)
+    const radius = cornerRadius(getComputedStyle(glass.container), width, height)
     const clipPath = `inset(${RIM_INSET}px round ${Math.max(0, radius - RIM_INSET)}px)`
     if (clipPath !== appliedClipPath) glass.layer.style.clipPath = appliedClipPath = clipPath
 
