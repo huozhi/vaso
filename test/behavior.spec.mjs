@@ -120,13 +120,13 @@ test('fluidity 0 is rigid, and 2 swells twice as far and stretches', async ({ pa
 
 // Black glass over white, alone or in a group
 const BLACK = { tint: '#000', specular: false, opacity: 0.5 }
-const glazeGroup = (page) =>
+const glazeGroup = (page, options = BLACK) =>
   page.evaluate(async (options) => {
     const { createGlassGroup } = await import('/core.js')
     window.glasses ??= {}
     window.glasses.group = createGlassGroup(document.getElementById('group'), options)
     window.glasses.group.add(document.querySelector('#group > div'))
-  }, BLACK)
+  }, options)
 const GROUP = `<div id="group" style="${BOX}left:200px;height:50px"><div style="width:160px;height:50px"></div></div>`
 const middleOf = { glass: { x: 100, y: 35, width: 20, height: 20 }, group: { x: 270, y: 35, width: 20, height: 20 } }
 const expectShade = (page, id, shade) =>
@@ -183,6 +183,20 @@ async function groupDifference(page, first, second, clip, options) {
     return (wrong / (width * height)) * 100
   }, [pictures, clip])
 }
+
+test.describe('concave glass', () => {
+  test.use({ deviceScaleFactor: 2 })
+
+  // Its rim shows what's around the glass, which a browser doesn't always give it
+  test('has no dark lines at the rim', async ({ page }) => {
+    const options = { refraction: -1, dispersion: 1, frost: 0, specular: false }
+    await open(page, on('#fff', `<div id="glass" style="${BOX}border-radius:50%"></div><div id="group" style="${BOX}left:200px"><div style="width:160px;height:160px;border-radius:30px"></div></div>`))
+    await glaze(page, { glass: options })
+    await glazeGroup(page, options)
+    expect(await brightness(page, { x: 85, y: 23, width: 30, height: 154 }, 'darkest'), 'glass').toBeGreaterThan(240)
+    expect(await brightness(page, { x: 240, y: 23, width: 80, height: 154 }, 'darkest'), 'group').toBeGreaterThan(240)
+  })
+})
 
 test('a small member leaves a big one as thick as it is', async ({ page }) => {
   const big = [60, 60, 200]
