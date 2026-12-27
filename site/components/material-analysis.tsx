@@ -21,7 +21,7 @@ export function MaterialAnalysis({ material, isShared, onCopy, copied }: {
         <dt>Frost</dt>
         <dd><code>frost={blur}</code> · {blur ? `${blur} px of backdrop blur.` : 'No backdrop blur.'}</dd>
       </dl>
-      <p>Figma controls edge width with Depth and light spread with Splay. Vaso has neither yet: its rim is always 60% of half the shorter side. To compare the two, use the same backdrop, layer size and corner radius, then compare at 100% zoom.</p>
+      <p>To compare with Figma, use the same backdrop, layer size and corner radius at 100% zoom.</p>
       <button type="button" className="analysis-copy" onClick={onCopy}>{copied ? 'Copied' : 'Copy review prompt'}</button>
     </details>
   )

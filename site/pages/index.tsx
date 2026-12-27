@@ -4,7 +4,8 @@ import { Analytics } from '@vercel/analytics/react'
 import { GlassProvider, GlassScope } from '../contexts/glass-context'
 import { ThemeSwitch } from '../components/theme-switch'
 import { GlassPanel } from '../components/glass-panel'
-import { CopyAgentPrompt, Scene, MergeGlass } from '../components/studio'
+import { CopyAgentPrompt, MergeGlass } from '../components/studio'
+import { LiveHero } from '../components/live-hero'
 import { SegmentedControl } from '../components/segmented-control'
 import { Inspector } from '../components/inspector'
 import { OutsetGallery } from '../components/outset-gallery'
@@ -113,11 +114,11 @@ function Home() {
         <GlassPanel />
         <div className="shell">
           <main>
-            <Scene>
+            <LiveHero>
               <GlassScope id="theme" label="Theme switch">
                 <ThemeSwitch theme={theme} setTheme={setTheme} />
               </GlassScope>
-            </Scene>
+            </LiveHero>
             <header className="intro">
               <div>
                 <h1>Liquid glass for the web</h1>
@@ -157,7 +158,6 @@ function Home() {
                 </DemoCard>
               </div>
             </section>
-            <p className="support">Chromium refracts the live backdrop. Safari and Firefox use a synchronized copy.</p>
           </main>
           <SiteFooter />
         </div>
