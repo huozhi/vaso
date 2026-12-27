@@ -57,6 +57,7 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="elastic" style="${box}left:20px;top:220px;height:50px"></div>
   <div id="fade" style="${box}left:20px;top:300px;height:50px;font:700 40px/50px Arial;color:#000">M</div>
   <div id="fades" style="${box}left:200px;top:300px;height:50px"><div style="width:160px;height:50px"></div></div>
+  <div id="border" style="${box}left:380px;top:300px;height:50px;box-sizing:border-box;border-radius:20px;border:solid red;border-width:6px 2px 4px 10px"></div>
   <div id="white" style="${box}left:560px;top:200px;height:50px"></div>
   <div style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#000"></div>
   <div id="black" style="${box}left:740px;top:200px;height:50px"></div>
@@ -90,6 +91,7 @@ for (const mode of args.modes) {
     make('fade', { tint: '#000', specular: false, opacity: 0.5 })
     window.fadesGlass = createGlassGroup(document.getElementById('fades'), { tint: '#000', specular: false, opacity: 0.5 })
     window.fadesGlass.add(document.querySelector('#fades > div'))
+    make('border', { variant: 'clear' })
     make('white', { tone: 'dark', specular: false })
     make('black', { tone: 'light', specular: false })
     for (const [id, fluidity] of [['stiff', 0], ['soft', 2]]) make(id, { variant: 'clear', pressable: true, ripple: true, elastic: true, fluidity })
@@ -201,6 +203,19 @@ for (const mode of args.modes) {
   check(mode, 'opacity fades the glass', Math.abs(half - 128) < 20 && none === 255 && full < 20, shades.join(' '))
   check(mode, 'and the glass of a group', Math.abs(halfGroup - 128) < 30 && noneGroup === 255 && fullGroup < 40, shades.join(' '))
   check(mode, 'but not the content', content < 20, shades.join(' '))
+
+  // The gaps between the edges of the element and its glass, and the glass's radius
+  const inset = () =>
+    page.evaluate(() => {
+      const root = document.getElementById('border')
+      const layer = root.querySelector('[data-vaso]')
+      const [glass, element] = [layer, root].map((el) => el.getBoundingClientRect())
+      return [glass.top - element.top, element.right - glass.right, element.bottom - glass.bottom, glass.left - element.left, getComputedStyle(layer).borderTopLeftRadius].join(' ')
+    })
+  check(mode, 'glass stops at the inside of a border', (await inset()) === '6 2 4 10 18px', await inset())
+  await page.evaluate(() => (document.getElementById('border').style.borderWidth = '3px'))
+  await page.waitForTimeout(400)
+  check(mode, 'also when the border changes', (await inset()) === '3 3 3 3 17px', await inset())
 
   // WCAG contrast of the tones' text over the backdrop that's worst for them
   const luminance = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)

@@ -181,6 +181,13 @@ export function initialGlassStyle(options: GlassOptions) {
   } as const
 }
 
+/** Border widths in whole pixels, as offsetWidth counts them */
+const borderOf = (element: Element): Edges => {
+  const style = getComputedStyle(element)
+  const [top, right, bottom, left] = (['Top', 'Right', 'Bottom', 'Left'] as const).map((side) => Math.round(parseFloat(style[`border${side}Width`]) || 0))
+  return { top, right, bottom, left }
+}
+
 /** Applies GLASS_ROOT_STYLE where the element's own CSS doesn't already do the job */
 export function prepareRoot(root: HTMLElement) {
   const style = getComputedStyle(root)
@@ -217,6 +224,8 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   const copyMode = !svgSupported
 
   let geometry: Geometry | null = null
+  // The layer's CSS radius where no explicit one is given
+  let layerRadius = 'inherit'
   let lastChange = 0
   let settleTimer: ReturnType<typeof setTimeout> | undefined
   let svg: SVGSVGElement | null = null
@@ -260,10 +269,18 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   const measure = (settled = false, changing = false) => {
     if (destroyed) return
     const { top, right, bottom, left } = sides()
-    // offsetWidth/Height ignore CSS transforms, matching the filter's local coordinates
-    const width = Math.max(1, (settings.width ?? root.offsetWidth) + left + right)
-    const height = Math.max(1, (settings.height ?? root.offsetHeight) + top + bottom)
-    // The layer either has the explicit radius or inherits the element's CSS radius
+    // The glass fills the element inside its border. offsetWidth/Height include the border, and ignore CSS transforms,
+    // matching the filter's local coordinates
+    const border = borderOf(root)
+    const width = Math.max(1, (settings.width ?? root.offsetWidth - border.left - border.right) + left + right)
+    const height = Math.max(1, (settings.height ?? root.offsetHeight - border.top - border.bottom) + top + bottom)
+    // The layer either has the explicit radius or inherits the element's CSS radius, less the border around it
+    const thickness = Math.min(border.top, border.right, border.bottom, border.left)
+    if (settings.radius == null) {
+      const outer = thickness && cornerRadius(getComputedStyle(root), root.offsetWidth, root.offsetHeight)
+      layerRadius = thickness ? `${Math.max(0, outer - thickness)}px` : 'inherit'
+      glassLayer.style.borderRadius = layerRadius
+    }
     const radius = cornerRadius(getComputedStyle(glassLayer), width, height)
 
     const prev = geometry
@@ -341,7 +358,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     style.transform = Math.abs(size - 1) > 0.0001 ? `scale(${size})` : ''
     Object.assign(style, fadeStyle(settings.opacity))
     style.backgroundColor = useCopyFilter ? '' : tint ?? ''
-    style.borderRadius = settings.radius != null ? `${settings.radius}px` : 'inherit'
+    style.borderRadius = settings.radius != null ? `${settings.radius}px` : layerRadius
 
     if (useCopyFilter && geometry) {
       if (!copyWrap || !copyLayer) {
@@ -461,7 +478,8 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     const sx = box.width ? root.offsetWidth / box.width : 1
     const sy = box.height ? root.offsetHeight / box.height : 1
     const { top, left } = sides()
-    return { x: (x - box.left) * sx + left, y: (y - box.top) * sy + top }
+    const border = borderOf(root)
+    return { x: (x - box.left) * sx - border.left + left, y: (y - box.top) * sy - border.top + top }
   }
 
   // Elastic glass watches its position every frame, but only while it's on screen
@@ -528,7 +546,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
       )
       if (sized) {
         // The radius is read back from the layer's computed style, so apply it before measuring
-        glassLayer.style.borderRadius = next.radius != null ? `${next.radius}px` : 'inherit'
+        glassLayer.style.borderRadius = next.radius != null ? `${next.radius}px` : layerRadius
         measure()
         // An earlier redraw may have been waiting for the size to settle; a new size cancels it, so ask again
         if (geometry?.stale) settleLater()
