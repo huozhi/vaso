@@ -1,0 +1,29 @@
+{
+  "width": 900,
+  "height": 620,
+  "backdrop": "repeating-linear-gradient(45deg, #0003 0 10px, #fff3 10px 20px), conic-gradient(from 20deg at 30% 40%, #07c, #fd8, #e54, #4b7, #07c)",
+  "why": "Stripes show every bend, and the colors under them show blur, tint and misplaced copies.",
+  "cases": [
+    { "id": "control", "code": "variant=\"control\"", "box": [20, 20, 200, 50], "expect": "Stripes stay sharp in the middle and bend at the rim. The label is sharp." },
+    { "id": "panel", "code": "variant=\"panel\"", "box": [240, 20, 200, 120], "expect": "Stripes melt into soft color, with no trace of them in the middle. The label is sharp." },
+    { "id": "lens-percent", "code": "variant=\"lens\", border-radius: 50%", "box": [460, 20, 120, 120], "expect": "Stripes wrap around the rim of a ball, evenly on all sides." },
+    { "id": "lens-pixels", "code": "variant=\"lens\", border-radius: 60px", "box": [600, 20, 120, 120], "expect": "The same ball as its neighbor: both radii describe the same circle." },
+    { "id": "tint", "code": "tint=\"rgb(0 90 255 / 0.35)\"", "box": [20, 160, 200, 50], "expect": "Blue all the way to the rim, with the stripes still visible through it." },
+    { "id": "tone-dark", "code": "tone=\"dark\"", "box": [240, 160, 200, 50], "expect": "Smoky glass, white label." },
+    { "id": "tone-light", "code": "tone=\"light\"", "box": [460, 160, 200, 50], "expect": "Milky glass, black label." },
+    { "id": "as-child", "code": "asChild around a <button>", "box": [20, 240, 200, 50], "expect": "One button, with nothing drawn over its label and no browser button style." },
+    { "id": "own-box", "code": "its own background and border", "box": [240, 240, 200, 50], "expect": "The red background and the green border belong to the glass and bend with it. No second outline next to the border.", "known": "Fails in both engines: the glass is placed inside the border but sized with it, so it hangs over to the right and below." },
+    { "id": "button", "code": "component=\"button\"", "box": [460, 240, 200, 50], "expect": "The same as the asChild button. A gray box means a button is nested in a button." },
+    { "id": "group-tint", "code": "<VasoGroup tint>", "box": [20, 330, 228, 60], "expect": "Two shapes joined by a smooth neck, in one even tint, with a rim that follows the outline." },
+    { "id": "group-dark", "code": "<VasoGroup tone=\"dark\">", "box": [340, 330, 228, 60], "expect": "The same shape, smoky, with a white label." },
+    { "id": "elastic", "code": "elastic", "box": [20, 430, 110, 52], "expect": "At rest, an ordinary pill." },
+    { "id": "appear", "code": "appear", "box": [20, 520, 200, 60], "expect": "Open, an ordinary glass." }
+  ],
+  "motion": [
+    { "id": "moving", "title": "elastic, on its way right", "crop": [0, 410, 900, 92], "expect": "The pill trails to the left, and is a little thinner than at rest. The stripes and colors inside match the ones right outside.", "known": "Fails in WebKit: during a CSS transition the picture inside lags behind the glass. It is exaggerated here by a slow, software-rendered browser, and not measured in Safari yet." },
+    { "id": "pressed", "title": "group member, held down", "crop": [0, 310, 300, 100], "expect": "The pressed half is slightly larger, with a small lens under the finger. The neck holds." },
+    { "id": "ripple", "title": "group member, just tapped", "crop": [0, 310, 300, 100], "expect": "The stripes wobble slightly in a ring around the tap. The glass never flashes or disappears." },
+    { "id": "closed", "title": "appear, closed", "crop": [0, 500, 300, 100], "expect": "The glass is gone without a trace: no rim, no shadow. Its content is the page's to hide." }
+  ],
+  "tolerance": 8
+}

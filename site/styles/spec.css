@@ -54,3 +54,23 @@
   .spec-scenes, .spec-method, .spec-check, .spec-codes { grid-template-columns: minmax(0, 1fr); }
   .spec-scenes { gap: 28px; }
 }
+
+/* The test sheet. Its cases sit at fixed places, so pictures of it can be compared */
+.spec-sheet { position: relative; isolation: isolate; overflow: hidden; color: #000; font: 600 17px/1.2 Arial, sans-serif; }
+.spec-sheet [data-vaso-root] { display: grid; place-items: center; }
+.spec-sheet button { color: inherit; font: inherit; border: 0; background: none; }
+.spec-sheet button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.spec-sheet-frame { overflow-x: auto; border-radius: 22px; width: fit-content; max-width: 100%; }
+.spec-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 32px; margin-top: 24px; font-size: 14px; line-height: 1.5; }
+.spec-cases > div { padding: 12px 0; border-top: 1px solid var(--line); }
+.spec-cases dt { font-weight: 500; }
+.spec-cases dd { color: var(--muted); }
+.spec-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; margin-top: 20px; }
+.spec-shots img { width: 100%; height: auto; border-radius: 12px; }
+.spec-shots figcaption { margin-bottom: 8px; font-size: 14px; font-weight: 500; }
+.spec-moment { margin-top: 32px; }
+.spec-moment > p { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.spec-known { display: block; margin-top: 4px; color: #b3261e; }
+.spec-lead a { text-decoration: underline; text-underline-offset: 4px; }
+.spec-moment img[width='300'] { max-width: 450px; }
+@media (max-width: 620px) { .spec-shots { grid-template-columns: minmax(0, 1fr); } }

@@ -11,6 +11,7 @@ export function writeSpecMarkdown() {
   const spec = read('definition.json')
   const subjects = read('subjects.json')
   const results = read('results.json')
+  const sheet = read('sheet.json')
   const nameOf = (id) => subjects.find((subject) => subject.id === id).name
   const shown = (value) => (value && typeof value === 'object' ? Object.values(value).join(' / ') : value ?? '–')
   const cell = (check) => (check ? `${check.pass ? 'pass' : '**fail**'} (${shown(check.value)})` : 'n/a')
@@ -36,6 +37,14 @@ export function writeSpecMarkdown() {
     spec.measures.map((measure) => `- **${measure.title}** (${measure.id}, ${measure.unit}): ${measure.meaning}`).join('\n'),
     '## Test an implementation',
     HOW_TO,
+    '## Test sheet',
+    `Every kind of glass over one busy backdrop, at https://vaso-react.vercel.app/spec/sheet (${sheet.width} × ${sheet.height} px). ${sheet.why} Look at each case and say whether it is what's expected. *Known* marks what Vaso gets wrong today.`,
+    grid(['Case', 'Glass', 'x, y, width, height', 'Expected', 'Known'], sheet.cases.map((item) => [item.id, `\`${item.code}\``, item.box.join(', '), item.expect, item.known ?? ''])),
+    'In motion:',
+    grid(['Moment', 'What happens', 'Expected', 'Known'], sheet.motion.map((moment) => [moment.id, moment.title, moment.expect, moment.known ?? ''])),
+    'Pictures to compare with: `https://vaso-react.vercel.app/spec/<name>-<engine>.webp`, where `<name>` is `rest` or a moment, and `<engine>` is `chromium` or `webkit`.',
+    `\`node validation/sheet.mjs --modes chromium,webkit,firefox\` takes the same pictures and compares engines case by case. It fails when a case differs by more than ${sheet.tolerance} of 255 per channel on average; that catches missing glass, not every detail, so look at the pictures too.`,
+    `To test another implementation, build the same sheet with it: the backdrop is \`${sheet.backdrop}\`, each element carries \`data-spec-case="<case>"\`, their container \`data-spec-sheet\`, and the group member to press \`data-spec-press\`. Then pass the page with \`--page\`.`,
     '## Review by eye',
     'Open a scene, take a screenshot, and answer each point with yes or no and what you see. Scenes are at `https://vaso-react.vercel.app/spec/stage?glass=<glass>&backdrop=<scene>`, where `<glass>` is ' +
       `${subjects.map((subject) => `\`${subject.id}\``).join(', ')}. Drag the glass to see it move.`,

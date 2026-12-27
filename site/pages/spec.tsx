@@ -4,9 +4,11 @@ import { Analytics } from '@vercel/analytics/react'
 import { useState } from 'react'
 import { CodeBlock } from '../components/code-block'
 import { SiteFooter } from '../components/site-footer'
+import { SpecSheet } from '../components/spec-sheet'
 import { type BackdropId, type GlassId, SpecStage } from '../components/spec-stage'
 import spec from '../spec/definition.json'
 import results from '../spec/results.json'
+import sheet from '../spec/sheet.json'
 import subjects from '../spec/subjects.json'
 
 import '../styles/globals.css'
@@ -63,6 +65,59 @@ function Scenes() {
         </p>
       </div>
     </div>
+  )
+}
+
+const ENGINES = ['Chromium', 'WebKit']
+
+function Shots({ name, alt, width, height }: { name: string; alt: string; width: number; height: number }) {
+  return (
+    <div className="spec-shots">
+      {ENGINES.map((engine) => (
+        <figure key={engine}>
+          <figcaption>{engine}</figcaption>
+          <a href={`/spec/${name}-${engine.toLowerCase()}.webp`}>
+            <img src={`/spec/${name}-${engine.toLowerCase()}.webp`} alt={`${alt} in ${engine}`} width={width} height={height} loading="lazy" />
+          </a>
+        </figure>
+      ))}
+    </div>
+  )
+}
+
+const Known = ({ text }: { text?: string }) => (text ? <span className="spec-known">{text}</span> : null)
+
+function Sheet() {
+  return (
+    <>
+      <p className="spec-lead">
+        Every kind of glass over one busy backdrop. {sheet.why} This one is live: press, move and close the glass, or{' '}
+        <a href="/spec/sheet">open it on its own</a>.
+      </p>
+      <div className="spec-sheet-frame">
+        <SpecSheet />
+      </div>
+      <dl className="spec-cases">
+        {sheet.cases.map((item) => (
+          <div key={item.id}>
+            <dt><code>{item.code}</code></dt>
+            <dd>{item.expect} <Known text={(item as { known?: string }).known} /></dd>
+          </div>
+        ))}
+      </dl>
+      <div className="spec-moment">
+        <h3>The same sheet in each engine</h3>
+        <p>Every case should look alike in all of them.</p>
+        <Shots name="rest" alt="The test sheet" width={sheet.width} height={sheet.height} />
+      </div>
+      {sheet.motion.map((moment) => (
+        <div className="spec-moment" key={moment.id}>
+          <h3>{moment.title}</h3>
+          <p>{moment.expect} <Known text={(moment as { known?: string }).known} /></p>
+          <Shots name={moment.id} alt={moment.title} width={moment.crop[2]} height={moment.crop[3]} />
+        </div>
+      ))}
+    </>
   )
 }
 
@@ -128,8 +183,13 @@ export default function Page() {
               <a className="install" href="/spec.md">Markdown for agents</a>
             </header>
 
+            <section id="sheet" className="studio-section">
+              <h2>Test sheet</h2>
+              <Sheet />
+            </section>
+
             <section id="scenes" className="studio-section">
-              <h2>Look at it</h2>
+              <h2>One at a time</h2>
               <Scenes />
             </section>
 
@@ -208,7 +268,7 @@ export default function Page() {
               </div>
               <p className="spec-note">
                 An agent can do all of this from <a href="/spec.md">spec.md</a>: run the command, open the scenes, and
-                answer the questions under Look at it.
+                answer the questions under Test sheet and One at a time.
               </p>
             </section>
 

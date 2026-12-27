@@ -12,6 +12,7 @@ Browser checks live in `validation/` (see its README). With the site running:
 
 - `node validation/behavior.mjs`: what the API promises, on pages of its own (needs `pnpm build`, not the site)
 - `node validation/spec.mjs`: the liquid glass spec at `/spec`; its text and results live in `site/spec/`
+- `node validation/sheet.mjs`: the test sheet at `/spec`, every kind of glass compared between engines; look at its pictures
 - `node validation/smoke.mjs`: every demo loads, renders and reports no problems
 - `node validation/search.mjs`: merging glass end to end
 - `node validation/compare.mjs --demo "<title>"`: the same demo across browsers
