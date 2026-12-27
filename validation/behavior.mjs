@@ -60,6 +60,8 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="white" style="${box}left:560px;top:200px;height:50px"></div>
   <div style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#000"></div>
   <div id="black" style="${box}left:740px;top:200px;height:50px"></div>
+  <div id="stiff" style="${box}left:200px;top:220px;height:50px"></div>
+  <div id="soft" style="${box}left:380px;top:220px;height:50px"></div>
   <div id="old" style="${box}left:560px;top:300px;height:50px"></div>
   <div id="new" style="${box}left:740px;top:300px;height:50px"></div>
 </div></body>`
@@ -90,6 +92,7 @@ for (const mode of args.modes) {
     window.fadesGlass.add(document.querySelector('#fades > div'))
     make('white', { tone: 'dark', specular: false })
     make('black', { tone: 'light', specular: false })
+    for (const [id, fluidity] of [['stiff', 0], ['soft', 2]]) make(id, { variant: 'clear', pressable: true, ripple: true, elastic: true, fluidity })
     make('old', { depth: -2, light: 90 })
     make('new', { depth: 1, refraction: -2, light: 90 })
   })
@@ -158,6 +161,33 @@ for (const mode of args.modes) {
   check(mode, 'elastic glass trails behind its motion', widest.width > 164 && widest.left < -3, JSON.stringify(widest))
   await page.waitForTimeout(1500)
   check(mode, 'and comes to rest at its own size', (await layer('elastic', 'width')) === '160px' && parseFloat(await layer('elastic', 'left')) === 0, await layer('elastic', 'width'))
+
+  // Pressed for 600 ms, then pushed 80 px
+  const reactions = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const result = {}
+    for (const id of ['stiff', 'press', 'soft']) {
+      const root = document.getElementById(id)
+      const { style } = root.querySelector('[data-vaso]')
+      const box = root.getBoundingClientRect()
+      root.dispatchEvent(new PointerEvent('pointerdown', { clientX: box.left + 80, clientY: box.top + 25 }))
+      await wait(600)
+      const swell = Number(/scale\(([\d.]+)/.exec(style.transform)?.[1] ?? 1) - 1
+      root.dispatchEvent(new PointerEvent('pointerup'))
+      let stretch = 0
+      for (let x = 0; x <= 80; x += 8) {
+        root.style.transform = `translateX(${x}px)`
+        await new Promise(requestAnimationFrame)
+        stretch = Math.max(stretch, parseFloat(style.width) - 160)
+      }
+      result[id] = { swell, stretch }
+    }
+    return result
+  })
+  const { stiff, press: normal, soft } = reactions
+  check(mode, 'fluidity 0 is rigid', stiff.swell === 0 && stiff.stretch === 0, JSON.stringify(reactions))
+  check(mode, 'fluidity 2 swells twice as far, and stretches', Math.abs(soft.swell / normal.swell - 2) < 0.1 && soft.stretch > 4, JSON.stringify(reactions))
+  await page.waitForTimeout(600)
 
   // Black glass over white, alone and in a group
   const shades = []

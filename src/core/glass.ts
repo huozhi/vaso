@@ -13,7 +13,7 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
-import { createElastic, type Edges, elasticAmount, watchScroll } from './elastic'
+import { createElastic, type Edges, watchScroll } from './elastic'
 import { fadeStyle, type FigmaNames, resolveLook, tintOf, type Tone, type Variant } from './look'
 import {
   BEZEL_RATIO,
@@ -33,7 +33,7 @@ import {
   watchReducedTransparency,
 } from './preferences'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
-import { createTouch, pressLens, PRESS_SWELL } from './touch'
+import { createTouch, fluidityOf, pressLens, PRESS_SWELL } from './touch'
 import { type Light, lightAngle, watchPointer } from './light'
 
 export type GlassOptions = FigmaNames & {
@@ -73,9 +73,12 @@ export type GlassOptions = FigmaNames & {
   pressable?: boolean
   /** Send a ripple through the glass from every tap. Off when the visitor prefers reduced motion */
   ripple?: boolean
-  /** Stretch like a drop while the glass moves, whatever moves it. A number scales the effect, 1 being `true`. Off
-   * when the visitor prefers reduced motion */
-  elastic?: boolean | number
+  /** Stretch like a drop while the glass moves, whatever moves it. Off when the visitor prefers
+   * reduced motion */
+  elastic?: boolean
+  /** How strongly the glass reacts: how far `pressable` swells, `ripple` runs high and `elastic` stretches. 0 is rigid,
+   * 2 the most liquid. Default 1 */
+  fluidity?: number
 }
 
 export type Glass = {
@@ -114,7 +117,9 @@ type Settings = {
   opacity: number
   pressable: boolean
   ripple: boolean
+  /** How much it stretches: the fluidity, or 0 when off */
   elastic: number
+  fluidity: number
 }
 
 let glassCount = 0
@@ -135,7 +140,8 @@ function settle(given: GlassOptions): Settings {
     opacity: options.opacity ?? 1,
     pressable: options.pressable ?? false,
     ripple: options.ripple ?? false,
-    elastic: elasticAmount(options.elastic),
+    elastic: options.elastic ? fluidityOf(options.fluidity) : 0,
+    fluidity: fluidityOf(options.fluidity),
   }
 }
 

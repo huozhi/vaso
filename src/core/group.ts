@@ -19,7 +19,7 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
-import { createElastic, elasticAmount, type Elastic } from './elastic'
+import { createElastic, type Elastic } from './elastic'
 import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
@@ -27,7 +27,7 @@ import { fadeStyle, type FigmaNames, parseColor, resolveLook, tintOf, type Tone,
 import { BEZEL_RATIO, cornerRadius, type MapEffect, type Outset, REFRACTION, resolveOutset } from './optics'
 import { carriesContent, prefersReducedTransparency, REDUCED_TRANSPARENCY_BLUR } from './preferences'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
-import { createTouch, pressLens, PRESS_SWELL, type Touch } from './touch'
+import { createTouch, fluidityOf, pressLens, PRESS_SWELL, type Touch } from './touch'
 
 export type GlassGroupOptions = FigmaNames & {
   /** A starting point for the settings below: `clear`, `frosted` or `lens`. Settings passed alongside win over it */
@@ -68,8 +68,11 @@ export type GroupMemberOptions = {
   pressable?: boolean
   /** Send a ripple through the group's glass from every tap on this member */
   ripple?: boolean
-  /** Stretch like a drop while the member moves. A number scales the effect, 1 being `true` */
-  elastic?: boolean | number
+  /** Stretch like a drop while the member moves */
+  elastic?: boolean
+  /** How strongly the glass reacts: how far `pressable` swells, `ripple` runs high and `elastic` stretches. 0 is rigid,
+   * 2 the most liquid. Default 1 */
+  fluidity?: number
 }
 
 export type GroupMember = {
@@ -91,7 +94,9 @@ type MemberSettings = {
   radius?: number
   pressable: boolean
   ripple: boolean
+  /** How much it stretches: the fluidity, or 0 when off */
   elastic: number
+  fluidity: number
 }
 type Member = { settings: MemberSettings; touch: Touch; stretch: Elastic; rect: RoundRect | null }
 
@@ -104,7 +109,8 @@ const memberSettings = (options: GroupMemberOptions = {}): MemberSettings => ({
   radius: options.radius,
   pressable: options.pressable ?? false,
   ripple: options.ripple ?? false,
-  elastic: elasticAmount(options.elastic),
+  elastic: options.elastic ? fluidityOf(options.fluidity) : 0,
+  fluidity: fluidityOf(options.fluidity),
 })
 
 export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions = {}): GlassGroup {

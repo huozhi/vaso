@@ -89,6 +89,3 @@ export function createElastic(followScroll = false) {
     },
   }
 }
-
-/** `elastic` as a number: on is 1 */
-export const elasticAmount = (elastic: boolean | number | undefined) => Math.max(0, Number(elastic ?? 0)) || 0

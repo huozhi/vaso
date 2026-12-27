@@ -61,7 +61,8 @@ function App() {
 | `opacity` | `number` | `1` | `0-1.0` | How opaque the glass is. Content on the glass isn't affected |
 | `pressable` | `boolean` | `false` | - | Swell under a press or the Space and Enter keys, with a small lens forming under the finger. Settles without overshoot with reduced motion |
 | `ripple` | `boolean` | `false` | - | Send a ripple through the glass from every tap. Off with reduced motion |
-| `elastic` | `boolean \| number` | `false` | - | Stretch like a drop while the glass moves, whatever moves it. A number scales the effect. Off with reduced motion |
+| `elastic` | `boolean` | `false` | - | Stretch like a drop while the glass moves, whatever moves it. Off with reduced motion |
+| `fluidity` | `number` | `1` | `0-2.0` | How strongly the glass reacts: how far `pressable` swells, `ripple` runs high and `elastic` stretches |
 
 `<Vaso>` forwards `ref` to its root element.
 
@@ -93,7 +94,7 @@ group follows them every frame.
 | `variant`, `refraction`, `frost`, `dispersion`, `specular`, `light`, `tint`, `tone`, `opacity` | | | As on `<Vaso>`, for the whole group (`refraction` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
-Members keep their own `outset`, `radius`, `pressable`, `ripple` and `elastic`; a ripple runs on into the members it has merged with. The group's props decide how the glass looks, so the other glass props (`refraction`, `frost`, `tint`, ...) belong on the group; setting them on a member logs a warning in development. In Safari and Firefox the
+Members keep their own `outset`, `radius`, `pressable`, `ripple`, `elastic` and `fluidity`; a ripple runs on into the members it has merged with. The group's props decide how the glass looks, so the other glass props (`refraction`, `frost`, `tint`, ...) belong on the group; setting them on a member logs a warning in development. In Safari and Firefox the
 group refracts a copy of the backdrop, like a single `<Vaso>` does there.
 
 ### Browser Support
