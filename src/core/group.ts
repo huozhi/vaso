@@ -325,7 +325,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
         spectrum,
         // The real backdrop is blurred inside the filter; a copy is blurred by CSS after it
         blur: copyMode ? undefined : blur,
-        mask: true,
+        mask: field.sharpness,
       }),
       primitives,
     )

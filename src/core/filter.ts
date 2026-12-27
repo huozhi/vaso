@@ -51,8 +51,9 @@ export type RefractionOptions = {
   spectrum: string[] | null
   /** Blur the source inside the filter, in px. Otherwise the caller blurs with CSS after the filter */
   blur?: number
-  /** Cut the result to the map's coverage (its blue channel), for shapes that don't fill their box */
-  mask?: boolean
+  /** Cut the result to where the map's blue channel is over a half, for shapes that don't fill their box. This is how
+   * steep that edge is */
+  mask?: number
 }
 
 /** The primitives of a refraction filter, see RefractionOptions */
@@ -70,8 +71,8 @@ export function refractionPrimitives(options: RefractionOptions): Primitive[] {
       ]
     : [['feImage', { ...map, preserveAspectRatio: 'none', result: 'map' }]]
   if (mask) {
-    // Coverage lives in the map's blue channel; it becomes the alpha that cuts out the shape
-    out.push(['feColorMatrix', { ...inFrame, in: 'map', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0', result: 'mask' }])
+    // The alpha that cuts out the shape
+    out.push(['feColorMatrix', { ...inFrame, in: 'map', type: 'matrix', values: `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ${mask} 0 ${(1 - mask) / 2}`, result: 'mask' }])
   }
   if (blur !== undefined) out.push(['feGaussianBlur', { ...inFrame, in: 'SourceGraphic', stdDeviation: blur, result: 'source' }])
   const displace = (px: number, result: string): Primitive => [

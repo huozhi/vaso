@@ -146,17 +146,19 @@ for (const id of ['glass', 'group']) {
   })
 }
 
-// How different the group looks with other members, in % of a part of the screen. Each member is [x, y, size]
-async function groupDifference(page, first, second, clip, options) {
+// How different the group looks with other members or another size, in % of a part of the screen. Each member is
+// [x, y, size]
+async function groupDifference(page, first, second, clip, options, sizes = ['100%', '100%']) {
   await open(page, `<style>body{margin:0;background:repeating-linear-gradient(90deg,#036 0 12px,#8cf 12px 24px)}</style><div id="group" style="position:absolute;inset:0"></div>`)
   const pictures = []
-  for (const members of [first, second]) {
-    await page.evaluate(async ([members, options]) => {
+  for (const [i, members] of [first, second].entries()) {
+    await page.evaluate(async ([members, options, size]) => {
       const { createGlassGroup } = await import('/core.js')
       const element = document.getElementById('group')
       window.glasses ??= {}
       window.glasses.group?.destroy()
       element.replaceChildren()
+      element.style.width = element.style.height = size
       const group = (window.glasses.group = createGlassGroup(element, options))
       for (const [x, y, size] of members) {
         const member = document.createElement('div')
@@ -164,7 +166,7 @@ async function groupDifference(page, first, second, clip, options) {
         element.append(member)
         group.add(member)
       }
-    }, [members, options])
+    }, [members, options, sizes[i]])
     await page.waitForTimeout(450)
     pictures.push((await page.screenshot()).toString('base64'))
   }
@@ -201,6 +203,13 @@ test.describe('concave glass', () => {
 test('a small member leaves a big one as thick as it is', async ({ page }) => {
   const big = [60, 60, 200]
   expect(await groupDifference(page, [big], [big, [500, 60, 36]], { x: 40, y: 40, width: 240, height: 240 }), '% that changes').toBeLessThan(1)
+})
+
+// The map of a large group is coarser, which bends the light a little differently, but the outline stays
+test('a large group is as sharp as a small one', async ({ page }) => {
+  await page.setViewportSize({ width: 1900, height: 1000 })
+  const member = [[100, 100, 200]]
+  expect(await groupDifference(page, member, member, { x: 90, y: 90, width: 220, height: 220 }, { dispersion: 0 }, ['400px', '100%']), '% that changes').toBeLessThan(2)
 })
 
 test('members on top of each other are as big as one', async ({ page }) => {
