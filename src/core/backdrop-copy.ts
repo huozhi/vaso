@@ -3,6 +3,7 @@
 // Those browsers ignore SVG filters in `backdrop-filter`, but do apply them through `filter`. So each
 // glass clones the content behind it into itself, keeps the clone aligned every frame, and refracts it.
 
+import { ID_ATTRIBUTE, refreshIdStyles, removeIdStyles, repeatIdStyles, replaceId } from './id-styles'
 import { cornerRadius } from './optics'
 import { isWebKit } from './support'
 
@@ -179,7 +180,7 @@ function placeholderFor(element: Element) {
     flex: 'none',
     visibility: 'hidden',
   })
-  placeholder.removeAttribute('id')
+  replaceId(placeholder, element.id)
   // Not a glass anymore, so empty glass cleanup keeps it
   placeholder.removeAttribute(GLASS_ROOT_ATTRIBUTE)
   return placeholder
@@ -297,7 +298,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       return
     }
     hasContent ||= style.visibility !== 'hidden' && hasVisibleContent(element, style)
-    clone.removeAttribute('id')
+    replaceId(clone, element.id)
     for (const [, url] of style.backgroundImage.matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
       loading.push(() => {
         const image = new Image()
@@ -312,7 +313,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       // decode, drifts, and is blocked by autoplay policies (Safari requires the `muted` attribute,
       // which React only sets as a property)
       const mirror = document.createElement('canvas')
-      for (const name of ['class', 'style']) {
+      for (const name of ['class', 'style', ID_ATTRIBUTE]) {
         const value = clone.getAttribute(name)
         if (value !== null) mirror.setAttribute(name, value)
       }
@@ -335,6 +336,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
 
   applySourceStyles(root, source)
   detachClone(root)
+  repeatIdStyles(root)
 
   // Resolves once images have decoded and videos have a frame, so swapping clones never flashes empty
   const ready = () =>
@@ -371,7 +373,6 @@ function detachClone(root: HTMLElement) {
   // Not `inert`: WebKit skips painting parts of inert subtrees. Hide it from assistive technology and
   // keep its controls out of the tab order instead (pointer events are already off)
   root.setAttribute('aria-hidden', 'true')
-  root.removeAttribute('id')
   for (const focusable of root.querySelectorAll<HTMLElement>(FOCUSABLE)) focusable.tabIndex = -1
 }
 
@@ -1032,7 +1033,10 @@ function createAfterFrame() {
   }
 }
 
-const invalidateAll = () => copies.forEach((copy) => copy.invalidate())
+const invalidateAll = () => {
+  refreshIdStyles()
+  copies.forEach((copy) => copy.invalidate())
+}
 
 // Stylesheets that arrive late (lazy CSS, runtime CSS-in-JS, dev servers) change which ancestors paint
 // something, so every copy re-picks its source when <head> changes and once the page has loaded
@@ -1071,6 +1075,7 @@ export function attachBackdropCopy(glass: Glass) {
       stylesObserver?.disconnect()
       stylesObserver = null
       document.removeEventListener('transitionrun', onTransition, true)
+      removeIdStyles()
     }
   }, { refresh: copy.refresh })
 }
