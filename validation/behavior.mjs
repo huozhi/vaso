@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { here, loadPlaywright, MODES, parseArgs, table } from './lib.mjs'
 
 const dist = path.join(here, '../dist')
-const { Vaso } = await import(path.join(dist, 'index.js'))
+const { Vaso, VasoGroup } = await import(path.join(dist, 'index.js'))
 const args = parseArgs()
 const h = React.createElement
 let failed = false
@@ -25,6 +25,8 @@ const check = (mode, name, ok, detail = '') => {
   const count = (html, tag) => html.split(`<${tag} `).length - 1
   const button = renderToStaticMarkup(h(Vaso, { component: 'button' }, 'Share'))
   check('server', 'component="button" renders one button', count(button, 'button') === 1, button)
+  const tone = renderToStaticMarkup(h(VasoGroup, { tone: 'dark' }, 'x'))
+  check('server', 'tone sets the text color', /color:#fff/.test(tone), tone)
 }
 
 const box = 'position:absolute;width:160px;height:160px;'
@@ -33,6 +35,9 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="percent" style="${box}left:200px;top:20px;border-radius:50%"></div>
   <div id="pixels" style="${box}left:380px;top:20px;border-radius:80px"></div>
   <div id="press" style="${box}left:560px;top:20px"><button>Go</button><input></div>
+  <div id="white" style="${box}left:560px;top:200px;height:50px"></div>
+  <div style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#000"></div>
+  <div id="black" style="${box}left:740px;top:200px;height:50px"></div>
 </div></body>`
 
 const playwright = await loadPlaywright()
@@ -55,6 +60,8 @@ for (const mode of args.modes) {
     make('percent', { variant: 'lens' })
     make('pixels', { variant: 'lens' })
     make('press', { variant: 'clear', pressable: true })
+    make('white', { tone: 'dark', specular: false })
+    make('black', { tone: 'light', specular: false })
   })
   await page.waitForTimeout(1200)
   const layer = (id, property) => page.evaluate(([id, property]) => document.querySelector(`#${id} > [data-vaso]`).style[property], [id, property])
@@ -94,6 +101,13 @@ for (const mode of args.modes) {
   await page.keyboard.up('Space')
   await page.waitForTimeout(900)
   check(mode, 'and lets go of it', !(await layer('press', 'transform')), await layer('press', 'transform'))
+
+  // WCAG contrast of the tones' text over the backdrop that's worst for them
+  const luminance = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  const middle = async (x) => luminance(await pixels({ x, y: 220, width: 20, height: 10 }, 'middle'))
+  const dark = 1.05 / ((await middle(630)) + 0.05)
+  const light = ((await middle(810)) + 0.05) / 0.05
+  check(mode, 'tones keep 4.5:1 over white and black', dark >= 4.5 && light >= 4.5, `dark ${dark.toFixed(2)}, light ${light.toFixed(2)}`)
 
   const left = await page.evaluate(() => {
     for (const key of Object.keys(window)) if (key.endsWith('Glass')) window[key].destroy()
