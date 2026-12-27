@@ -44,6 +44,7 @@ root (`absolute`, `fixed`) works; the glass only makes a static root `position: 
 | `variant` | `'clear'` \| `'frosted'` \| `'lens'` | – | – | Preset for `depth`, `blur`, `dispersion`, `specular`. Explicit props win. Start here |
 | `children` | ReactNode | – | – | Content on top of the glass, never blurred or refracted. Without children, set `width` and `height` |
 | `component` | string \| ComponentType | `'div'` | – | Root element, e.g. `'span'` for inline glass |
+| `asChild` | boolean | `false` | – | The only child becomes the glass, without a wrapper. It must take `ref`, `style` and `children` |
 | `width` / `height` | number | content size | – | Explicit size in px |
 | `outset` | number \| `{ x, y, top, right, bottom, left }` | `0` | – | Extends the glass past the element without affecting layout. Sides beat axes |
 | `radius` | number | element's CSS `border-radius` | 0–∞ | Corner radius. Leave it out to follow classes like `rounded-full` |
@@ -90,6 +91,8 @@ Button or pill around content:
 </Vaso>
 ```
 
+The button itself, without a wrapper: `<Vaso asChild variant="clear" pressable><button>Share</button></Vaso>`
+
 Lens over an image (no children, explicit size, positioned over the content):
 
 ```tsx
@@ -120,7 +123,7 @@ glass.update({ depth: 2 })
 glass.destroy()
 ```
 
-Options match the props, minus `component` and `children`; `tone` only shades, `toneStyle(tone)` has the text styles. `update` merges into the current options.
+Options match the props, minus `component`, `asChild` and `children`; `tone` only shades, `toneStyle(tone)` has the text styles. `update` merges into the current options.
 
 ## How it renders
 
