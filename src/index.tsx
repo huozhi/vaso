@@ -22,6 +22,11 @@ export type { Light, Outset, Tone, Variant } from './core'
 
 type AnyProps = Record<string, any>
 
+// Elements that are boxes unless the page says otherwise. `will-change` lets these hold the glass layer in the server's HTML,
+// and unlike `position` it can't override a class that places them. It does nothing for inline elements
+const BOXES = new Set<unknown>(['article', 'aside', 'button', 'dialog', 'div', 'figure', 'footer', 'form', 'header', 'li', 'main', 'nav', 'ol', 'p', 'section', 'ul'])
+const HOLD_STYLE = { willChange: 'transform', isolation: glassRootStyle.isolation } as const
+
 const setRef = (ref: React.Ref<HTMLElement> | undefined, node: HTMLElement | null) => {
   if (typeof ref === 'function') return ref(node)
   if (ref) (ref as React.MutableRefObject<HTMLElement | null>).current = node
@@ -271,7 +276,10 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
   if (asChild && !slot) throw new Error('vaso: `asChild` needs a single element as its child.')
   const slotRef = slot ? childRef(slot) : undefined
   // Whether the caller placed the glass with an inline style, which is left alone
-  const positioned = (slot?.props.style ?? {}).position !== undefined || style?.position !== undefined
+  const placed = { ...style, ...slot?.props.style }
+  const positioned = placed.position !== undefined
+  // What the glass layer is measured by until the browser can tell what the page's CSS says
+  const holds = !positioned && placed.willChange === undefined && BOXES.has(slot ? slot.type : WrapComponent)
 
   // What the server renders and the first paint shows: frosted glass with its rim. After mount the glass layer
   // belongs to vaso/core, so this style object never changes and React never writes to it again
@@ -281,6 +289,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     const root = rootRef.current!
     // The inline position is for the server's HTML, where nobody can tell what the page's CSS says. Here we can: a class
     // that positions the glass (`fixed`, `absolute`) wins, and only a static root needs ours
+    if (holds) root.style.willChange = ''
     if (!positioned) {
       root.style.position = ''
       if (getComputedStyle(root).position === 'static') root.style.position = glassRootStyle.position
@@ -315,7 +324,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
   const rootProps = {
     ...htmlProps,
     'data-vaso-root': '',
-    style: { ...glassRootStyle, ...toneStyle(tone), ...style },
+    style: { ...(holds ? HOLD_STYLE : glassRootStyle), ...toneStyle(tone), ...style },
     ref: useMergedRef(rootRef, ref, slotRef),
   }
   // Always a <span>, whatever the root is: a copy of the root's own element would nest a button in a button

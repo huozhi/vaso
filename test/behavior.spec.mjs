@@ -1,6 +1,9 @@
 // What the API promises, each on a small page of its own
 
 import { expect, test } from '@playwright/test'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { Vaso } from '../dist/index.js'
 import { brightness, glaze, open, styleOf } from './helpers.mjs'
 
 const BOX = 'position:absolute;left:20px;top:20px;width:160px;height:160px;'
@@ -409,5 +412,26 @@ for (const [name, run] of Object.entries(FLASHES)) {
     })()`)
     expect(maps.shown).toBeGreaterThan(0)
     expect(maps.early, `of ${maps.shown} maps shown before they had loaded`).toBe(0)
+  })
+}
+
+for (const tag of ['div', 'button', 'span']) {
+  test(`a <${tag}> is where the page's CSS puts it before any script runs`, async ({ page }) => {
+    // An inline element can only be measured by with `position`
+    const places = tag === 'span' ? ['static'] : ['static', 'absolute', 'fixed', 'sticky']
+    for (const position of places) {
+      const boxes = async (html) => {
+        await page.setContent(`<!doctype html><style>.glass{position:${position}${position === 'static' ? '' : ';left:40px;top:300px'}}</style>${html}<p>after</p>`)
+        return page.evaluate(() => ['.glass', 'p', '[data-vaso]'].map((s) => {
+          const box = document.querySelector(s)?.getBoundingClientRect()
+          return box && [box.x, box.y, box.width, box.height].map(Math.round)
+        }))
+      }
+      const plain = await boxes(`<${tag} class="glass">Share</${tag}>`)
+      const [root, after, layer] = await boxes(renderToStaticMarkup(h(Vaso, { component: tag, className: 'glass' }, 'Share')))
+      expect([root, after], position).toEqual(plain.slice(0, 2))
+      // As large as the element, inside its border
+      for (const side of [0, 1, 2, 3]) expect(Math.abs(layer[side] - root[side]), `${position}, glass`).toBeLessThan(5)
+    }
   })
 }
