@@ -207,7 +207,8 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
       // @ts-expect-error: dynamic ref assignment, improve this ref type later
       ref={useMergedRef(rootRef, ref)}
     >
-      <WrapComponent data-vaso={id} style={layerStyle} />
+      {/* Always a <span>, whatever the root is: a copy of the root's own element would nest a button in a button */}
+      <span aria-hidden="true" data-vaso={id} style={layerStyle} />
       {children}
     </WrapComponent>
   )
