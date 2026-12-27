@@ -1,0 +1,5 @@
+[
+  { "id": "vaso-control", "name": "Vaso, dark control", "code": "<Vaso variant=\"control\" tone=\"dark\">", "content": true },
+  { "id": "vaso-lens", "name": "Vaso, lens", "code": "<Vaso variant=\"lens\">", "content": false },
+  { "id": "css-blur", "name": "CSS blur, for comparison", "code": "backdrop-filter: blur(4px)", "content": true }
+]

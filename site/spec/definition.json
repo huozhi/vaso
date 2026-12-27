@@ -1,0 +1,88 @@
+{
+  "version": "0.1",
+  "summary": "What a liquid glass has to do on the web, and how to check it from pixels alone. It never looks inside an implementation, so it works on any of them.",
+  "checks": [
+    {
+      "id": "refracts",
+      "title": "Bends what is behind it",
+      "requirement": "Near its rim, the glass shows a different part of the backdrop than a plain pane would. A blur is not refraction. It has to hold for image, canvas and CSS backdrops, in every engine.",
+      "how": "Decode which point of the backdrop each rim pixel shows. The 90th percentile shift must reach the threshold on all three backdrops.",
+      "threshold": 3,
+      "unit": "px",
+      "needs": "glass"
+    },
+    {
+      "id": "follows",
+      "title": "Stays in step with the backdrop",
+      "requirement": "When the page behind the glass moves, the glass shows the new place. Implementations that refract a copy of the page fail this when the copy goes stale.",
+      "how": "Move the backdrop 40 px and decode the middle of the glass again. It must have moved 40 px, within the threshold.",
+      "threshold": 2.5,
+      "unit": "px",
+      "needs": "glass"
+    },
+    {
+      "id": "single",
+      "title": "Keeps one of everything",
+      "requirement": "A control behind the glass exists once for the keyboard and for assistive technology, however many copies are drawn.",
+      "how": "Put a button in the backdrop and count the ones that are exposed or can be tabbed to. There must be one.",
+      "threshold": 1,
+      "unit": "",
+      "needs": "glass"
+    },
+    {
+      "id": "sharp",
+      "title": "Leaves its content alone",
+      "requirement": "Text and icons on the glass are neither blurred nor bent.",
+      "how": "Draw 2 px black and white bars as content. Every bar must come back within the threshold of pure black or white.",
+      "threshold": 12,
+      "unit": "/ 255",
+      "needs": "content"
+    },
+    {
+      "id": "clickable",
+      "title": "Lets clicks reach its content",
+      "requirement": "No layer of the glass sits between the pointer and a control on it.",
+      "how": "The element under the middle of the content must be the content.",
+      "needs": "content"
+    },
+    {
+      "id": "legible",
+      "title": "Keeps its text readable over anything",
+      "requirement": "Text on the glass keeps the WCAG AA contrast over the worst backdrop there is for it, not just the one in the demo.",
+      "how": "Measure the glass over pure black and pure white, and take the lower contrast with the content's text color.",
+      "threshold": 4.5,
+      "unit": ": 1",
+      "needs": "content"
+    },
+    {
+      "id": "calm",
+      "title": "Respects reduced transparency",
+      "requirement": "With prefers-reduced-transparency, detail behind glass that carries content no longer shows through.",
+      "how": "With the setting on, put 8 px black and white stripes behind the glass. At most this share of their contrast may be left.",
+      "threshold": 15,
+      "unit": "%",
+      "needs": "content"
+    }
+  ],
+  "measures": [
+    { "id": "rim", "title": "Rim shift", "unit": "px", "meaning": "How far light is bent at the rim. Around 1 px is noise: no refraction." },
+    { "id": "centre", "title": "Centre shift", "unit": "px", "meaning": "How far the flat middle moves the backdrop. Near 0 keeps what is behind it in place." },
+    { "id": "dispersion", "title": "Dispersion", "unit": "px", "meaning": "How far red and blue come apart at the rim." },
+    { "id": "blur", "title": "Blur", "unit": "px", "meaning": "Standard deviation of the frost in the middle." },
+    { "id": "asymmetry", "title": "Asymmetry", "unit": "px", "meaning": "How much the left half bends differently from the right." }
+  ],
+  "scenes": [
+    { "id": "photo", "title": "Photo", "look": ["The rim reads as a thick, curved edge, not as an outline.", "Corners bend as smoothly as the sides, without seams.", "Colors split only at the rim, and never into separate ghost images."] },
+    { "id": "text", "title": "Text", "look": ["Lines behind the middle stay where they are and stay readable if the glass is clear.", "No letter shows twice.", "The label on the glass doesn't fight with the text behind it."] },
+    { "id": "stripes", "title": "Fine stripes", "look": ["Lines curve near the rim and stay unbroken.", "No tearing, blocks or shimmer."] },
+    { "id": "edge", "title": "Light meets dark", "look": ["The label is readable on both halves.", "The rim is visible on both halves."] },
+    { "id": "flat", "title": "Flat color", "look": ["The glass is still recognizable by its rim and shadow.", "It adds no color of its own unless it is tinted."] },
+    { "id": "ramp", "title": "Ramp", "look": ["This is what the measurement reads: each gray stands for a position.", "Grays that bend at the rim are refraction. An even ramp is a plain pane."] }
+  ],
+  "limits": [
+    "It says whether glass works, not whether it is beautiful. That is what the scenes are for, best judged side by side without knowing which is which.",
+    "Positions are decoded from 8-bit grays, so shifts are accurate to about 1 px.",
+    "WebKit results come from its Linux build (WebKitGTK), which shares Safari's engine but isn't Safari. Firefox hasn't been recorded yet.",
+    "Video backdrops, motion, touch and frame rate aren't covered yet. Check those by hand on a real phone."
+  ]
+}

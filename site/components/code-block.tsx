@@ -5,7 +5,7 @@ import { FloatingGlass, glassTarget } from './floating-glass'
 
 // Just enough highlighting for short JSX snippets: comments, strings, keywords, tags, props and numbers
 const TOKEN =
-  /(\/\/.*)|('[^']*'|"[^"]*")|\b(import|from|export|function|return|const)\b|(<\/?[A-Za-z][\w.]*|\/?>)|\b([a-z][a-zA-Z]*)(?==)|\b(\d+(?:\.\d+)?)\b/g
+  /((?<!:)\/\/.*)|('[^']*'|"[^"]*")|\b(import|from|export|function|return|const)\b|(<\/?[A-Za-z][\w.]*|\/?>)|\b([a-z][a-zA-Z]*)(?==)|\b(\d+(?:\.\d+)?)\b/g
 const TOKEN_CLASSES = ['code-comment', 'code-string', 'code-keyword', 'code-tag', 'code-prop', 'code-number']
 
 function highlight(code: string) {

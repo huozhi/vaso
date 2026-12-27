@@ -1,0 +1,56 @@
+/* The stage: one glass over one backdrop. 640 x 400 on its own page, so positions fall on whole pixels */
+.spec-stage { position: relative; isolation: isolate; height: 400px; overflow: hidden; border-radius: 26px; background: #fff; }
+.spec-bare .spec-stage { width: 640px; border-radius: 0; }
+.spec-bare { background: #fff; color: #181916; }
+.spec-backdrop { position: absolute; inset: 0; }
+.spec-backdrop > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-select: none; }
+.spec-text { padding: 28px 32px; background: #fbf8f1; color: #23241f; font: 17px/1.6 Georgia, serif; }
+.spec-text p:first-child { font-size: 30px; line-height: 1.2; margin-bottom: 14px; }
+.spec-glass { display: grid; place-items: center; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font: 500 17px/1.2 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.spec-glass:active { cursor: grabbing; }
+
+.spec-back { display: inline-block; margin-bottom: 14px; font-weight: 500; }
+.spec-back:hover, .spec-note a, .spec-look a { text-decoration: underline; text-underline-offset: 4px; }
+.studio a.install { text-decoration: none; }
+.studio-section h3 { font-size: 22px; font-weight: 500; letter-spacing: -.04em; line-height: 1.25; }
+
+.spec-scenes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: 40px; }
+.spec-choice { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.spec-choice + .spec-choice { margin-top: 8px; }
+.spec-choice button { min-height: 36px; padding: 0 14px; border-radius: 99px; background: var(--panel); font-size: 14px; }
+.spec-choice button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.spec-choice button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.spec-look ul { margin: 14px 0 18px; }
+.spec-look li, .spec-limits li { padding: 11px 0; border-top: 1px solid var(--line); line-height: 1.5; }
+.spec-look p { font-size: 14px; line-height: 1.55; color: var(--muted); }
+
+.spec-method { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; line-height: 1.55; color: var(--muted); }
+.spec-method strong { display: block; margin-bottom: 6px; font-size: 18px; font-weight: 500; letter-spacing: -.02em; color: var(--ink); }
+
+.spec-check { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 40px; padding: 26px 0; border-top: 1px solid var(--line); scroll-margin-top: 20px; }
+.spec-check p { margin-top: 8px; max-width: 62ch; line-height: 1.55; }
+.spec-check .spec-how, .spec-note, .spec-lead { font-size: 14px; color: var(--muted); }
+.spec-check table, .spec-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; align-self: start; }
+.spec-check th, .spec-check td, .spec-table th, .spec-table td { padding: 8px 14px 8px 0; text-align: left; font-weight: 400; vertical-align: baseline; }
+.spec-check thead th, .spec-table thead th { padding-top: 4px; color: var(--muted); font-size: 13px; }
+.spec-check tbody tr, .spec-table tbody tr { border-top: 1px solid var(--line); }
+.spec-check table { table-layout: fixed; }
+.spec-check thead th:first-child { width: 34%; }
+.spec-check tbody td { font-weight: 500; }
+.spec-check small { white-space: nowrap; font-size: 13px; font-weight: 400; color: var(--muted); }
+.spec-check .spec-fail { color: #b3261e; }
+.spec-note { margin-top: 20px; max-width: 75ch; line-height: 1.55; }
+.spec-lead { max-width: 75ch; margin-bottom: 22px; font-size: 16px; line-height: 1.55; }
+.spec-scroll { overflow-x: auto; }
+.spec-table th, .spec-table td { white-space: nowrap; }
+.spec-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 32px; margin-top: 28px; font-size: 14px; line-height: 1.5; }
+.spec-terms dt { font-weight: 500; }
+.spec-terms dd { color: var(--muted); }
+.spec-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.spec-codes .code-block { margin-top: 0; }
+.spec-limits { max-width: 75ch; }
+
+@media (max-width: 860px) {
+  .spec-scenes, .spec-method, .spec-check, .spec-codes { grid-template-columns: minmax(0, 1fr); }
+  .spec-scenes { gap: 28px; }
+}

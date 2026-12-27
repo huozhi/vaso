@@ -5,6 +5,7 @@
 ## References
 
 - [Live examples](https://vaso-react.vercel.app/)
+- [Liquid glass spec](https://vaso-react.vercel.app/spec.md): how to check any liquid glass, by script and by eye
 - [README](https://github.com/huozhi/vaso/blob/main/README.md)
 - [Source and issues](https://github.com/huozhi/vaso)
 - [npm](https://www.npmjs.com/package/vaso)
