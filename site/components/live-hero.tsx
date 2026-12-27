@@ -197,8 +197,8 @@ export function LiveHero({ children }: { children: React.ReactNode }) {
     const [big, small] = lenses.current!.querySelectorAll<HTMLElement>('.lens')
     const word = root.querySelector<HTMLElement>('.live-word')!
     const still = matchMedia('(prefers-reduced-motion: reduce)')
-    // Where the middles of both lenses are, in fractions of the scene
-    const at = [new Spring(0.33, 70, 13), new Spring(0.52, 70, 13), new Spring(0.5, 38, 8), new Spring(0.4, 38, 8)]
+    // Where the middles of both lenses are, in fractions of the scene. They start where the CSS puts them
+    const at = [new Spring(0.35, 70, 13), new Spring(0.58, 70, 13), new Spring(0.49, 38, 8), new Spring(0.42, 38, 8)]
     let pointer: { x: number; y: number } | null = null
     let lastMove = -Infinity
     let raf = 0
