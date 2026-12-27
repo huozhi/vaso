@@ -38,6 +38,8 @@ reference for props, defaults and browser behavior.
   `<VasoGroup smooth={…}>` and move them with CSS. Don't build blob shapes by hand.
 - Tactile controls: `<Vaso pressable ripple>`. Rim that follows the cursor: `light="pointer"`.
 - Glass that travels (a tab pill, a draggable lens): add `elastic` instead of animating its width by hand.
+- Fading glass in or out (dialogs, menus, toasts): animate the `opacity` prop, not CSS `opacity`, which blanks the
+  glass. The prop leaves the content alone; fade that with CSS.
 - Animate position and scale with CSS transforms on a wrapper; they cost nothing. `<Vaso>` forwards `ref`.
 
 ## Make sure it shows

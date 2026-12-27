@@ -29,6 +29,8 @@ const check = (mode, name, ok, detail = '') => {
   check('server', 'asChild merges into the child', count(child, 'a') === 1 && !/<div/.test(child) && /class="a b"/.test(child) && /top:1px/.test(child) && /left:2px/.test(child), child)
   const tone = renderToStaticMarkup(h(VasoGroup, { tone: 'dark' }, 'x'))
   check('server', 'tone sets the text color', /color:#fff/.test(tone), tone)
+  const faded = renderToStaticMarkup(h(Vaso, { opacity: 0.5 }, 'x'))
+  check('server', 'opacity goes to the glass, not the element', faded.split('opacity:0.5').length === 2 && /<span[^>]*opacity:0\.5/.test(faded), faded)
 }
 
 const box = 'position:absolute;width:160px;height:160px;'
@@ -38,6 +40,8 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="pixels" style="${box}left:380px;top:20px;border-radius:80px"></div>
   <div id="press" style="${box}left:560px;top:20px"><button>Go</button><input></div>
   <div id="elastic" style="${box}left:20px;top:220px;height:50px"></div>
+  <div id="fade" style="${box}left:20px;top:300px;height:50px;font:700 40px/50px Arial;color:#000">M</div>
+  <div id="fades" style="${box}left:200px;top:300px;height:50px"><div style="width:160px;height:50px"></div></div>
   <div id="white" style="${box}left:560px;top:200px;height:50px"></div>
   <div style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#000"></div>
   <div id="black" style="${box}left:740px;top:200px;height:50px"></div>
@@ -57,13 +61,16 @@ for (const mode of args.modes) {
   )
   await page.goto('http://vaso.test/')
   await page.evaluate(async () => {
-    const { createGlass } = await import('/core.js')
+    const { createGlass, createGlassGroup } = await import('/core.js')
     const make = (id, options) => (window[`${id}Glass`] = createGlass(document.getElementById(id), options))
     make('text', { depth: 1, blur: 8, specular: false })
     make('percent', { variant: 'lens' })
     make('pixels', { variant: 'lens' })
     make('press', { variant: 'clear', pressable: true })
     make('elastic', { variant: 'clear', elastic: true })
+    make('fade', { tint: '#000', specular: false, opacity: 0.5 })
+    window.fadesGlass = createGlassGroup(document.getElementById('fades'), { tint: '#000', specular: false, opacity: 0.5 })
+    window.fadesGlass.add(document.querySelector('#fades > div'))
     make('white', { tone: 'dark', specular: false })
     make('black', { tone: 'light', specular: false })
   })
@@ -126,6 +133,19 @@ for (const mode of args.modes) {
   check(mode, 'elastic glass trails behind its motion', widest.width > 164 && widest.left < -3, JSON.stringify(widest))
   await page.waitForTimeout(1500)
   check(mode, 'and comes to rest at its own size', (await layer('elastic', 'width')) === '160px' && parseFloat(await layer('elastic', 'left')) === 0, await layer('elastic', 'width'))
+
+  // Black glass over white, alone and in a group
+  const shades = []
+  for (const opacity of [0.5, 0, 1]) {
+    await page.evaluate((opacity) => [fadeGlass, fadesGlass].forEach((glass) => glass.update({ opacity })), opacity)
+    await page.waitForTimeout(200)
+    for (const x of [100, 270]) shades.push(await pixels({ x, y: 315, width: 20, height: 20 }, 'middle'))
+    if (!opacity) shades.push(await pixels({ x: 20, y: 300, width: 40, height: 50 }, 'darkest'))
+  }
+  const [half, halfGroup, none, noneGroup, content, full, fullGroup] = shades
+  check(mode, 'opacity fades the glass', Math.abs(half - 128) < 20 && none === 255 && full < 20, shades.join(' '))
+  check(mode, 'and the glass of a group', Math.abs(halfGroup - 128) < 30 && noneGroup === 255 && fullGroup < 40, shades.join(' '))
+  check(mode, 'but not the content', content < 20, shades.join(' '))
 
   // WCAG contrast of the tones' text over the backdrop that's worst for them
   const luminance = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)

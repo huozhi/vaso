@@ -23,7 +23,7 @@ import { createElastic, elasticAmount, type Elastic } from './elastic'
 import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
-import { parseColor, tintOf, type Tone, type Variant, withVariant } from './look'
+import { fadeStyle, parseColor, tintOf, type Tone, type Variant, withVariant } from './look'
 import { BEZEL_RATIO, cornerRadius, type MapEffect, type Outset, REFRACTION, resolveOutset } from './optics'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, pressLens, PRESS_SWELL, type Touch } from './touch'
@@ -48,6 +48,8 @@ export type GlassGroupOptions = {
   /** Shade the glass so text reads on it over any backdrop: `dark` for light text, `light` for dark text. `tint`
    * replaces the shade */
   tone?: Tone
+  /** How opaque the glass is, 0 to 1. Content on the glass isn't affected. Default 1 */
+  opacity?: number
   /** How far past the group's box members may reach and still be glass, in px. Default 64 */
   overflow?: number
 }
@@ -123,6 +125,11 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
   Object.assign(canvas.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none' })
+
+  const fade = () => {
+    for (const { style } of [layer, canvas]) Object.assign(style, fadeStyle(current.opacity))
+  }
+  fade()
 
   const { svg, filter } = createFilter(id)
   setAttributes(filter, { filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' })
@@ -520,6 +527,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       const wasPointer = current.light === 'pointer'
       given = next
       current = withVariant(given)
+      fade()
       if (current.light === 'pointer' && !wasPointer) unwatch = watchPointer(followPointer)
       if (current.light !== 'pointer' && wasPointer) {
         unwatch?.()

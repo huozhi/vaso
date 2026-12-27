@@ -55,6 +55,7 @@ root (`absolute`, `fixed`) works; the glass only makes a static root `position: 
 | `light` | number \| `'pointer'` | top left | 0–360 | Where the light comes from: degrees (0 above, 90 right) or `'pointer'` to follow the cursor |
 | `tint` | string | – | – | CSS color laid over the glass, e.g. `rgb(0 90 255 / 0.25)`. Variables work |
 | `tone` | `'light'` \| `'dark'` | – | – | Shade plus matching text color, at least 4.5:1 over any backdrop. `dark` = white text. `tint` replaces the shade, `style.color` the text color |
+| `opacity` | number | `1` | 0–1 | How opaque the glass is. Content on the glass isn't affected |
 | `pressable` | boolean | `false` | – | Swells under a press (pointer, Space, Enter), with a small lens under the finger; no overshoot with `prefers-reduced-motion` |
 | `ripple` | boolean | `false` | – | A ripple runs through the glass from every tap; off with `prefers-reduced-motion` |
 | `elastic` | boolean \| number | `false` | – | Stretches like a drop while the glass moves, whatever moves it. A number scales it. Off with `prefers-reduced-motion` |
@@ -76,7 +77,7 @@ import { Vaso, VasoGroup } from 'vaso'
 </VasoGroup>
 ```
 
-Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`,
+Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`, `opacity`,
 `overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset`, `radius`,
 `pressable`, `ripple` and `elastic`; everything else belongs on the group.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
@@ -110,6 +111,9 @@ Frosted panel with readable text: `<Vaso variant="frosted" tone="dark" radius={2
 
 Moving glass (a tab pill, a draggable lens): `<Vaso elastic style={{ transform, transition: 'transform 0.4s' }} />`
 
+Glass that fades in (drive the number with any animation library; content fades separately, with CSS):
+`<Vaso variant="frosted" opacity={opacity}><div style={{ opacity }}>…</div></Vaso>`
+
 Press and ripple: `<Vaso pressable ripple radius={44} depth={1.4} blur={1.2}>…</Vaso>`
 
 Pointer light: `<Vaso light="pointer" depth={1.2}>…</Vaso>`
@@ -137,6 +141,7 @@ Options match the props, minus `component`, `asChild` and `children`; `tone` onl
 ## Gotchas
 
 - An ancestor with `filter`, `opacity` < 1, `mask`, `clip-path`, `mix-blend-mode` or its own `backdrop-filter` becomes the backdrop boundary in Chromium: the glass only sees content inside that ancestor.
+- For the same reason, don't fade glass with CSS `opacity` on it or an ancestor: it goes blank until the fade ends. Use the `opacity` prop.
 - `depth={0}` (the default) means no refraction. Set a `variant` or a depth to see the effect.
 - Animating the size is fine: Vaso stretches the last displacement map while the size changes and redraws once it settles.
 
