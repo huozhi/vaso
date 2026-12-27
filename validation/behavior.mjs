@@ -65,20 +65,28 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="soft" style="${box}left:380px;top:220px;height:50px"></div>
   <div id="old" style="${box}left:560px;top:300px;height:50px"></div>
   <div id="new" style="${box}left:740px;top:300px;height:50px"></div>
+</div>
+<div style="position:relative;width:900px;height:120px;background:#fff">
+  ${['drawing', 'drawn'].map((id, i) => `<canvas id="${id}" width="180" height="100" style="position:absolute;left:${20 + i * 200}px;top:10px"></canvas><div id="over-${id}" style="${box}left:${30 + i * 200}px;top:35px;height:50px"></div>`).join('')}
+  <iframe src="/frame.html" style="position:absolute;left:420px;top:10px;width:180px;height:100px;border:0"></iframe>
+  <div id="over-frame" style="${box}left:430px;top:35px;height:50px"></div>
 </div></body>`
 
 const playwright = await loadPlaywright()
 for (const mode of args.modes) {
   const { engine, userAgent } = MODES[mode]
   const browser = await playwright[engine].launch({ headless: !args.headed })
-  const page = await browser.newPage({ userAgent, viewport: { width: 900, height: 400 } })
+  const page = await browser.newPage({ userAgent, viewport: { width: 900, height: 520 } })
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.route('http://vaso.test/**', (route) =>
-    route.request().url().endsWith('core.js')
-      ? route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(dist, 'core.js'), 'utf8') })
-      : route.fulfill({ contentType: 'text/html', body: PAGE }),
-  )
+  let frames = 0
+  await page.route('http://vaso.test/**', (route) => {
+    const url = route.request().url()
+    if (url.endsWith('core.js')) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(dist, 'core.js'), 'utf8') })
+    if (!url.endsWith('frame.html')) return route.fulfill({ contentType: 'text/html', body: PAGE })
+    frames++
+    return route.fulfill({ contentType: 'text/html', body: '<body style="background:#000">' })
+  })
   await page.goto('http://vaso.test/')
   await page.evaluate(async () => {
     const { createGlass, createGlassGroup } = await import('/core.js')
@@ -92,6 +100,18 @@ for (const mode of args.modes) {
     window.fadesGlass = createGlassGroup(document.getElementById('fades'), { tint: '#000', specular: false, opacity: 0.5 })
     window.fadesGlass.add(document.querySelector('#fades > div'))
     make('border', { variant: 'clear' })
+    // Two black WebGL canvases: one draws every frame, one has drawn once, before the glass was there
+    for (const id of ['drawing', 'drawn']) {
+      const gl = document.getElementById(id).getContext('webgl')
+      gl.clearColor(0, 0, 0, 1)
+      const draw = () => {
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        if (id === 'drawing') requestAnimationFrame(draw)
+      }
+      draw()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    for (const id of ['over-drawing', 'over-drawn', 'over-frame']) make(id, { variant: 'clear', specular: false })
     make('white', { tone: 'dark', specular: false })
     make('black', { tone: 'light', specular: false })
     for (const [id, fluidity] of [['stiff', 0], ['soft', 2]]) make(id, { variant: 'clear', pressable: true, ripple: true, elastic: true, fluidity })
@@ -216,6 +236,16 @@ for (const mode of args.modes) {
   await page.evaluate(() => (document.getElementById('border').style.borderWidth = '3px'))
   await page.waitForTimeout(400)
   check(mode, 'also when the border changes', (await inset()) === '3 3 3 3 17px', await inset())
+
+  // Content the copy can't read must not leave a white gap in the glass
+  const under = []
+  for (const x of [100, 300, 500]) under.push(await pixels({ x, y: 450, width: 20, height: 20 }, 'middle'))
+  check(mode, 'glass shows WebGL that keeps drawing', under[0] < 30, under.join(' '))
+  check(mode, 'WebGL that has stopped', under[1] < 30, under.join(' '))
+  check(mode, 'and another document, loaded once', under[2] < 30 && frames === 1, `${under.join(' ')}, loaded ${frames} times`)
+  await page.evaluate(() => (document.getElementById('over-frame').style.left = '680px'))
+  await page.waitForTimeout(400)
+  check(mode, 'and refracts again away from it', !(await page.evaluate(() => document.querySelector('#over-frame > [data-vaso] > span > span')?.style.opacity)))
 
   // WCAG contrast of the tones' text over the backdrop that's worst for them
   const luminance = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
