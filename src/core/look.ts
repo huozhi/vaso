@@ -72,3 +72,9 @@ export function parseColor(computed: string): [number, number, number, number] {
   colors.set(computed, color)
   return color
 }
+
+/** CSS for glass at an opacity, 0 to 1. Fully transparent glass is hidden, so it costs nothing to draw */
+export const fadeStyle = (opacity = 1) => ({
+  opacity: String(Math.min(1, Math.max(0, opacity))),
+  visibility: opacity > 0 ? '' : 'hidden',
+})

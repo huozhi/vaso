@@ -97,6 +97,13 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    */
   tone?: Tone
 
+  /** How opaque the glass is. Content on the glass isn't affected. Use it to fade glass in and out: CSS `opacity` on the
+   * element or an ancestor hides the page from the glass, which goes blank
+   * @default 1
+   * @range 0-1.0
+   */
+  opacity?: number
+
   /** Explicit width of the glass element in pixels
    * @default auto-calculated from content
    */
@@ -169,7 +176,7 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
-const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone'] as const
+const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone', 'opacity'] as const
 const UNSUPPORTED_IN_GROUP: readonly string[] = ['width', 'height']
 const warned = new Set<string>()
 function warnGroupOwned(props: VasoProps) {
@@ -206,6 +213,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     light,
     tint,
     tone,
+    opacity,
     pressable,
     ripple,
     elastic,
@@ -233,6 +241,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     light,
     tint,
     tone,
+    opacity,
     pressable,
     ripple,
     elastic,
@@ -327,13 +336,14 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
   light,
   tint,
   tone,
+  opacity,
   overflow,
   style,
   ...htmlProps
 }, ref) {
   const rootRef = useRef<HTMLElement>(null)
   const [group, setGroup] = useState<GlassGroup | null>(null)
-  const options: GlassGroupOptions = { smooth, variant, depth, blur, dispersion, specular, light, tint, tone, overflow }
+  const options: GlassGroupOptions = { smooth, variant, depth, blur, dispersion, specular, light, tint, tone, opacity, overflow }
 
   useIsomorphicLayoutEffect(() => {
     const created = createGlassGroup(rootRef.current!, options)

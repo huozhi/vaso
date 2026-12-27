@@ -58,6 +58,7 @@ function App() {
 | `light` | `number \| 'pointer'` | top left | `0-360` | Where the light comes from: an angle in degrees (0 above, 90 right), or `'pointer'` to follow the cursor |
 | `tint` | `string` | - | - | A color laid over the glass. Any CSS color, variables included, usually with some transparency |
 | `tone` | `'light' \| 'dark'` | - | - | Shades the glass and sets the text color to match, at a contrast of 4.5:1 or more over any backdrop. `dark` is smoky glass with white text. `tint` replaces the shade, `style.color` the text color |
+| `opacity` | `number` | `1` | `0-1.0` | How opaque the glass is. Content on the glass isn't affected |
 | `pressable` | `boolean` | `false` | - | Swell under a press or the Space and Enter keys, with a small lens forming under the finger. Settles without overshoot with reduced motion |
 | `ripple` | `boolean` | `false` | - | Send a ripple through the glass from every tap. Off with reduced motion |
 | `elastic` | `boolean \| number` | `false` | - | Stretch like a drop while the glass moves, whatever moves it. A number scales the effect. Off with reduced motion |
@@ -73,7 +74,7 @@ group follows them every frame.
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `smooth` | `number` | `24` | Width of the liquid neck between members, in px. `0` joins them without blending |
-| `variant`, `depth`, `blur`, `dispersion`, `specular`, `light`, `tint`, `tone` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
+| `variant`, `depth`, `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`, `opacity` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
 Members keep their own `outset`, `radius`, `pressable`, `ripple` and `elastic`; a ripple runs on into the members it has merged with. The group's props decide how the glass looks, so the other glass props (`depth`, `blur`, `tint`, ...) belong on the group; setting them on a member logs a warning in development. In Safari and Firefox the
@@ -208,6 +209,28 @@ A high `blur` with a bright rim reads as frosted glass. `tone` keeps the text re
 
 ```tsx
 <Vaso elastic variant="clear" style={{ transform: `translateX(${x}px)`, transition: 'transform 0.4s' }} />
+```
+
+### Glass that fades
+
+Fade glass with its `opacity` prop. CSS `opacity` below 1 on the glass element or an ancestor hides the page from it, so
+the glass goes blank until the fade ends. The prop leaves the content alone, which can fade with CSS as usual.
+
+```tsx
+import { animate } from 'motion'
+
+function Menu() {
+  const [opacity, setOpacity] = useState(0)
+  useEffect(() => {
+    const fade = animate(0, 1, { onUpdate: setOpacity })
+    return () => fade.stop()
+  }, [])
+  return (
+    <Vaso variant="frosted" opacity={opacity}>
+      <div style={{ opacity }}>…</div>
+    </Vaso>
+  )
+}
 ```
 
 ## Development

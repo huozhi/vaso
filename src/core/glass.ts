@@ -14,7 +14,7 @@ import {
   setAttributes,
 } from './filter'
 import { createElastic, type Edges, elasticAmount, watchScroll } from './elastic'
-import { tintOf, type Tone, type Variant, withVariant } from './look'
+import { fadeStyle, tintOf, type Tone, type Variant, withVariant } from './look'
 import {
   BEZEL_RATIO,
   cornerRadius,
@@ -61,6 +61,8 @@ export type GlassOptions = {
   /** Shade the glass so text reads on it over any backdrop: `dark` for light text, `light` for dark text. `tint`
    * replaces the shade. It doesn't set the text color, see `toneStyle` */
   tone?: Tone
+  /** How opaque the glass is, 0 to 1. Content on the glass isn't affected. Default 1 */
+  opacity?: number
   /** Swell under a press, with a small lens forming under the finger. Settles without overshoot when the visitor prefers reduced motion */
   pressable?: boolean
   /** Send a ripple through the glass from every tap. Off when the visitor prefers reduced motion */
@@ -103,6 +105,7 @@ type Settings = {
   specular: number | false
   light?: Light
   tint?: string
+  opacity: number
   pressable: boolean
   ripple: boolean
   elastic: number
@@ -123,6 +126,7 @@ function settle(given: GlassOptions): Settings {
     specular: options.specular ?? 0.5,
     light: options.light,
     tint: tintOf(options),
+    opacity: options.opacity ?? 1,
     pressable: options.pressable ?? false,
     ripple: options.ripple ?? false,
     elastic: elasticAmount(options.elastic),
@@ -154,6 +158,7 @@ export function initialGlassStyle(options: GlassOptions) {
     WebkitBackdropFilter: frost,
     // Left out rather than empty: React 18 reports an empty value as a server/client mismatch
     ...(s.tint ? { backgroundColor: s.tint } : undefined),
+    ...(s.opacity < 1 ? { opacity: Math.max(0, s.opacity) } : undefined),
     boxShadow: createSpecularShadow(s.specular),
     // Inherit so CSS radius changes (late stylesheets, toggled classes) apply without re-measuring
     borderRadius: s.radius != null ? `${s.radius}px` : 'inherit',
@@ -318,6 +323,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     style.boxShadow = createSpecularShadow(specular, settings.light === undefined ? undefined : lightAngle(settings.light, root.getBoundingClientRect()))
     const size = 1 + PRESS_SWELL * touch.value()
     style.transform = Math.abs(size - 1) > 0.0001 ? `scale(${size})` : ''
+    Object.assign(style, fadeStyle(settings.opacity))
     style.backgroundColor = useCopyFilter ? '' : tint ?? ''
     style.borderRadius = settings.radius != null ? `${settings.radius}px` : 'inherit'
 
