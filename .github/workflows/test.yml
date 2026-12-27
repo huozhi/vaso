@@ -19,9 +19,8 @@ env:
 
 jobs:
   test:
-    # WebKit on macOS is the closest to Safari
-    runs-on: macos-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -30,7 +29,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install $BROWSER
+      - run: pnpm exec playwright install --with-deps $BROWSER
       - run: pnpm test --project server --project $BROWSER
 
       # What each glass looked like, and should have
