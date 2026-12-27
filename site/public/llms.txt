@@ -40,16 +40,16 @@ root (`absolute`, `fixed`) works; the glass only makes a static root `position: 
 
 | Prop | Type | Default | Range | Meaning |
 |---|---|---|---|---|
-| `variant` | `'clear'` \| `'frosted'` \| `'lens'` | – | – | Preset for `depth`, `blur`, `dispersion`, `specular`. Explicit props win. Start here |
+| `variant` | `'clear'` \| `'frosted'` \| `'lens'` | – | – | Preset for `refraction`, `frost`, `dispersion`, `specular`. Explicit props win. Start here |
 | `children` | ReactNode | – | – | Content on top of the glass, never blurred or refracted. Without children, set `width` and `height` |
 | `component` | string \| ComponentType | `'div'` | – | Root element, e.g. `'span'` for inline glass |
 | `asChild` | boolean | `false` | – | The only child becomes the glass, without a wrapper. It must take `ref`, `style` and `children` |
 | `width` / `height` | number | content size | – | Explicit size in px |
 | `outset` | number \| `{ x, y, top, right, bottom, left }` | `0` | – | Extends the glass past the element without affecting layout. Sides beat axes |
 | `radius` | number | element's CSS `border-radius` | 0–∞ | Corner radius. Leave it out to follow classes like `rounded-full` |
-| `depth` | number | `0` | −5 to 5 | Refraction strength at the bezel. Negative = concave (compresses). `0` = flat, no refraction |
-| `blur` | number | `0.1` | 0–10 | Backdrop blur in px. High values read as frosted glass |
-| `dispersion` | number \| false | `0.5` | 0–3 | Rainbow split along the refracting edge. Fades out as depth → 0 |
+| `refraction` | number | `0` | −5 to 5 | How strongly the backdrop bends at the rim. Negative = concave (compresses). `0` = flat, no refraction |
+| `frost` | number | `0.1` | 0–10 | Backdrop blur in px. High values read as frosted glass |
+| `dispersion` | number \| false | `0.5` | 0–3 | Rainbow split along the refracting edge. Fades out as refraction → 0 |
 | `specular` | number \| false | `0.5` | 0–1 | Rim highlight intensity |
 | `light` | number \| `'pointer'` | top left | 0–360 | Where the light comes from: degrees (0 above, 90 right) or `'pointer'` to follow the cursor |
 | `tint` | string | – | – | CSS color laid over the glass, e.g. `rgb(0 90 255 / 0.25)`. Variables work |
@@ -70,13 +70,13 @@ Move members with CSS transitions, transforms or any animation library: the grou
 ```tsx
 import { Vaso, VasoGroup } from 'vaso'
 
-<VasoGroup smooth={32} depth={1.2} light="pointer">
+<VasoGroup smooth={32} refraction={1.2} light="pointer">
   <Vaso className="toolbar" style={{ position: 'absolute' }}>…</Vaso>
   <Vaso className="search-button" style={{ position: 'absolute' }}>…</Vaso>
 </VasoGroup>
 ```
 
-Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`, `opacity`,
+Group props: `smooth` (neck width in px, default 24), `variant`, `refraction` (default 1), `frost`, `dispersion`, `specular`, `light`, `tint`, `tone`, `opacity`,
 `overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset`, `radius`,
 `pressable`, `ripple` and `elastic`; everything else belongs on the group.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
@@ -88,7 +88,7 @@ Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outs
 Button or pill around content:
 
 ```tsx
-<Vaso className="rounded-full" depth={1.4} outset={4}>
+<Vaso className="rounded-full" refraction={1.4} outset={4}>
   <span>Dark</span>
 </Vaso>
 ```
@@ -100,11 +100,11 @@ Lens over an image (no children, explicit size, positioned over the content):
 ```tsx
 <div style={{ position: 'relative' }}>
   <img src="/photo.jpg" />
-  <Vaso width={120} height={120} radius={60} depth={2.5} style={{ position: 'absolute', left: 40, top: 40 }} />
+  <Vaso width={120} height={120} radius={60} refraction={2.5} style={{ position: 'absolute', left: 40, top: 40 }} />
 </div>
 ```
 
-Concave lens: `<Vaso width={60} height={60} radius={30} depth={-4} dispersion={1.5} />`
+Concave lens: `<Vaso width={60} height={60} radius={30} refraction={-4} dispersion={1.5} />`
 
 Frosted panel with readable text: `<Vaso variant="frosted" tone="dark" radius={20}>…</Vaso>`
 
@@ -113,11 +113,11 @@ Moving glass (a tab pill, a draggable lens): `<Vaso elastic style={{ transform, 
 Glass that fades in (drive the number with any animation library; content fades separately, with CSS):
 `<Vaso variant="frosted" opacity={opacity}><div style={{ opacity }}>…</div></Vaso>`
 
-Press and ripple: `<Vaso pressable ripple radius={44} depth={1.4} blur={1.2}>…</Vaso>`
+Press and ripple: `<Vaso pressable ripple radius={44} refraction={1.4} frost={1.2}>…</Vaso>`
 
-Pointer light: `<Vaso light="pointer" depth={1.2}>…</Vaso>`
+Pointer light: `<Vaso light="pointer" refraction={1.2}>…</Vaso>`
 
-Tuning past the variants: controls `depth 1–1.5, blur 0.3–1`; lenses `depth 2–3`; panels `depth 0.2–0.5, blur 4–8`.
+Tuning past the variants: controls `refraction 1–1.5, frost 0.3–1`; lenses `refraction 2–3`; panels `refraction 0.2–0.5, frost 4–8`.
 
 ## Without React
 
@@ -125,8 +125,8 @@ Tuning past the variants: controls `depth 1–1.5, blur 0.3–1`; lenses `depth 
 
 ```js
 import { createGlass } from 'vaso/core'
-const glass = createGlass(element, { depth: 1.2, blur: 0.5 })
-glass.update({ depth: 2 })
+const glass = createGlass(element, { refraction: 1.2, frost: 0.5 })
+glass.update({ refraction: 2 })
 glass.destroy()
 ```
 
@@ -141,14 +141,15 @@ Options match the props, minus `component`, `asChild` and `children`; `tone` onl
 
 - An ancestor with `filter`, `opacity` < 1, `mask`, `clip-path`, `mix-blend-mode` or its own `backdrop-filter` becomes the backdrop boundary in Chromium: the glass only sees content inside that ancestor.
 - For the same reason, don't fade glass with CSS `opacity` on it or an ancestor: it goes blank until the fade ends. Use the `opacity` prop.
-- `depth={0}` (the default) means no refraction. Set a `variant` or a depth to see the effect.
+- `refraction={0}` (the default) means no refraction. Set a `variant` or a `refraction` to see the effect.
+- `depth` and `blur` are the names from before 1.2 for `refraction` and `frost`. Same values; removed in 2.0. Write the new names, and check the installed version is 1.2 or later.
 - With `prefers-reduced-transparency`, glass that carries content turns into plain frost; empty glass (a lens) stays clear.
 - Animating the size is fine: Vaso stretches the last displacement map while the size changes and redraws once it settles.
 
 ## Performance
 
 - Each dispersion band is a full displacement pass (up to 9 in Chromium). For large glass, or many glass elements at once, use `dispersion={false}` or a low value.
-- Large `blur` on large glass is the next biggest cost.
+- Large `frost` on large glass is the next biggest cost.
 - Prefer a few glass elements over dozens; each one is its own compositing layer.
 - `elastic` glass reads its position every frame while it's on screen. Use it on the pieces that move.
 - Many glass pieces that sit together? Put them in one `<VasoGroup>`: it draws one glass for all of them, and only

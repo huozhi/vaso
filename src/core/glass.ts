@@ -14,7 +14,7 @@ import {
   setAttributes,
 } from './filter'
 import { createElastic, type Edges, elasticAmount, watchScroll } from './elastic'
-import { fadeStyle, tintOf, type Tone, type Variant, withVariant } from './look'
+import { fadeStyle, type FigmaNames, resolveLook, tintOf, type Tone, type Variant } from './look'
 import {
   BEZEL_RATIO,
   cornerRadius,
@@ -36,7 +36,7 @@ import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, pressLens, PRESS_SWELL } from './touch'
 import { type Light, lightAngle, watchPointer } from './light'
 
-export type GlassOptions = {
+export type GlassOptions = FigmaNames & {
   /** A starting point for the settings below: `clear`, `frosted` or `lens`. Settings passed alongside win over it */
   variant?: Variant
   /** Explicit width of the glass in pixels. Defaults to the element's width */
@@ -51,9 +51,9 @@ export type GlassOptions = {
   py?: number
   /** Corner radius in pixels. Defaults to the element's computed `border-radius` */
   radius?: number
-  /** Refraction strength at the bezel, -5 to 5. Negative values make a concave glass. Default 0 */
+  /** @deprecated Use `refraction`. In 2.0 `depth` will be the width of the curved rim, as in Figma */
   depth?: number
-  /** Backdrop blur in pixels. Default 0.1 */
+  /** @deprecated Use `frost` */
   blur?: number
   /** Spectral dispersion along the refracting edge, 0 to 3, or false. Default 0.5 */
   dispersion?: number | false
@@ -120,7 +120,7 @@ type Settings = {
 let glassCount = 0
 
 function settle(given: GlassOptions): Settings {
-  const options = withVariant(given)
+  const options = resolveLook(given)
   return {
     width: options.width,
     height: options.height,

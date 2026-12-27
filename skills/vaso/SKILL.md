@@ -23,9 +23,9 @@ reference for props, defaults and browser behavior.
 - Use `outset` to make the glass larger than the content without changing layout.
 - To turn an existing button, card or component into glass without a wrapper, use
   `<Vaso asChild>` around it.
-- Always set a `variant` (`clear`, `frosted`, `lens`) or a `depth`: the default is flat
-  glass with no refraction. Props next to a variant win over it. Tuning by hand, controls: depth 1–1.5, blur 0.3–1. Lenses: depth 2–3. Panels: depth 0.2–0.5,
-  blur 4–8. Negative depth makes a concave lens.
+- Always set a `variant` (`clear`, `frosted`, `lens`) or a `refraction`: the default is flat
+  glass with no refraction. Props next to a variant win over it. Tuning by hand, controls: refraction 1–1.5, frost 0.3–1. Lenses: 2–3. Panels:
+  refraction 0.2–0.5, frost 4–8. Before 1.2 these were `depth` and `blur`. Negative refraction makes a concave lens.
 
 ## Readable text
 

@@ -160,8 +160,8 @@ export function LensDemo() {
               height={LENS_SIZE}
               radius={LENS_SIZE / 2}
               // Lift the lens a little while it's being held
-              depth={1 + glassIntensity * 3 + tuning.depth + (isDragging ? 0.4 : 0)}
-              blur={settings.blur * 0.4 + glassIntensity * 0.3}
+              refraction={1 + glassIntensity * 3 + tuning.depth + (isDragging ? 0.4 : 0)}
+              frost={settings.blur * 0.4 + glassIntensity * 0.3}
               dispersion={settings.dispersion * (1 + glassIntensity)}
               className="w-full h-full"
               style={{ transform: `scale(${isDragging ? 1.04 : 1})`, transition: 'transform 120ms ease-out' }}
@@ -203,9 +203,9 @@ export function LensDemo() {
                 height={24}
                 radius={12}
                 // Bends harder as it swells under the finger
-                depth={1 + glassIntensity * 2 + thumb.press * 1.5}
+                refraction={1 + glassIntensity * 2 + thumb.press * 1.5}
                 dispersion={settings.dispersion + thumb.press * 0.6}
-                blur={0.3}
+                frost={0.3}
                 className="w-full h-full"
                 style={{ transform: thumb.transform }}
               >

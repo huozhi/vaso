@@ -81,8 +81,8 @@ export const Switcher: React.FC<SwitcherProps> = ({ xOption, yOption, value = xO
       {/* Glass overlay using Vaso */}
       <Vaso
         radius={50}
-        depth={1.4 + tuning.depth}
-        blur={Math.max(0, 0.1 + tuning.blur)}
+        refraction={1.4 + tuning.depth}
+        frost={Math.max(0, 0.1 + tuning.blur)}
         dispersion={settings.dispersion}
         outset={4}
         className={clsx('vaso-switching', isLeft ? 'vaso-left' : 'vaso-right')}

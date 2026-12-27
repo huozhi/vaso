@@ -24,8 +24,8 @@ export function OutsetGallery() {
               component="span"
               outset={outset}
               radius={Math.max(0, 12 + tuning.radius)}
-              depth={1.6 + tuning.depth}
-              blur={Math.max(0, 0.1 + tuning.blur)}
+              refraction={1.6 + tuning.depth}
+              frost={Math.max(0, 0.1 + tuning.blur)}
               dispersion={settings.dispersion + 0.3}
               style={{ position: 'absolute', inset: 0 }}
             />

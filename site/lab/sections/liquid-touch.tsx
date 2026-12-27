@@ -139,8 +139,8 @@ export function LiquidTouch() {
           ripple
           light="pointer"
           radius={44}
-          depth={1.4}
-          blur={1.2}
+          refraction={1.4}
+          frost={1.2}
           dispersion={false}
           className="lab-player"
           onPointerDown={(e) => {

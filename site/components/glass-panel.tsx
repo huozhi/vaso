@@ -109,8 +109,8 @@ function VasoSlider({
           width={thumbSize}
           height={thumbSize}
           radius={999}
-          depth={4 + thumb.press * 2}
-          blur={0.2}
+          refraction={4 + thumb.press * 2}
+          frost={0.2}
           dispersion={settings.dispersion + thumb.press * 0.6}
           className="vaso-slider-thumb pointer-events-none"
           // Clear while held, so the swollen glass shows the track through it
@@ -329,7 +329,7 @@ export function GlassPanel() {
         visibility: position ? 'visible' : 'hidden',
       }}
     >
-      <Vaso radius={20} depth={0.3} blur={6} dispersion={0} className="rounded-[20px]">
+      <Vaso radius={20} refraction={0.3} frost={6} dispersion={0} className="rounded-[20px]">
         {/* Positioned so the content paints above the glass layer instead of being refracted by it */}
         <div className="relative grid grid-cols-2 gap-x-5 gap-y-4 px-5 py-4 rounded-[20px] text-xs theme-controls theme-controls-text">
           <div className="col-span-2 font-semibold theme-controls-title">{anchor.scope.label}</div>

@@ -67,8 +67,8 @@ export function SegmentedControl() {
           width={pill.width + stretch}
           height={PILL_HEIGHT - Math.min(6, stretch * 0.2)}
           radius={PILL_HEIGHT / 2}
-          depth={1.4 + tuning.depth + stretch * 0.04}
-          blur={Math.max(0, 0.1 + tuning.blur)}
+          refraction={1.4 + tuning.depth + stretch * 0.04}
+          frost={Math.max(0, 0.1 + tuning.blur)}
           dispersion={settings.dispersion}
           className="segmented-pill"
           style={{

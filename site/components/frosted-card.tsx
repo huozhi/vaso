@@ -65,8 +65,8 @@ export function FrostedCard() {
 
   // Every glass in the card follows the toggle. Clear: crisp and strongly refracting. Frosted: blurred, brighter rim
   const glass = {
-    depth: 2.4 - frost * 1.2 + tuning.depth,
-    blur: Math.max(0, 0.3 + frost * 5.7 + tuning.blur),
+    refraction: 2.4 - frost * 1.2 + tuning.depth,
+    frost: Math.max(0, 0.3 + frost * 5.7 + tuning.blur),
     specular: 0.5 + frost * 0.4,
     dispersion: settings.dispersion * (1 - frost * 0.5),
   }
@@ -162,9 +162,9 @@ export function FrostedCard() {
               width={56}
               height={36}
               radius={20}
-              depth={frostedGlass ? 2 : 0.5}
+              refraction={frostedGlass ? 2 : 0.5}
               dispersion={settings.dispersion}
-              blur={0.3}
+              frost={0.3}
               className={`transform transition-transform translate-y-1/2 ${
                 frostedGlass ? 'translate-x-4' : '-translate-x-4'
               }`}

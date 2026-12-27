@@ -51,8 +51,8 @@ export function ToastStack() {
         {/* Clear glass: strong rim refraction and highlight, only a light blur to keep the text readable */}
         <Vaso
           radius={Math.max(0, 18 + tuning.radius)}
-          depth={1.6 + tuning.depth}
-          blur={Math.max(0, 1.5 + tuning.blur)}
+          refraction={1.6 + tuning.depth}
+          frost={Math.max(0, 1.5 + tuning.blur)}
           specular={1}
           dispersion={settings.dispersion + 0.8}
         >

@@ -65,8 +65,8 @@ export function ColorPicker() {
           // Lift the lens a little while it's being held
           // Concave and strong: a smooth gradient shows no magnification, but pulling the surrounding colors in
           // twists them visibly around the rim
-          depth={-5 - tuning.depth}
-          blur={Math.max(0, 0.1 + tuning.blur)}
+          refraction={-5 - tuning.depth}
+          frost={Math.max(0, 0.1 + tuning.blur)}
           dispersion={settings.dispersion + 1.5}
           className="color-lens"
           style={{
@@ -88,8 +88,8 @@ export function ColorPicker() {
             width={SWATCH_GLASS_SIZE}
             height={SWATCH_GLASS_SIZE}
             radius={Math.max(0, 16 + tuning.radius)}
-            depth={1.2 + tuning.depth}
-            blur={settings.blur}
+            refraction={1.2 + tuning.depth}
+            frost={settings.blur}
             dispersion={settings.dispersion}
             style={{ position: 'absolute', top: 0, left: 0 }}
           />

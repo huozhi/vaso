@@ -31,6 +31,21 @@ const check = (mode, name, ok, detail = '') => {
   check('server', 'tone sets the text color', /color:#fff/.test(tone), tone)
   const faded = renderToStaticMarkup(h(Vaso, { opacity: 0.5 }, 'x'))
   check('server', 'opacity goes to the glass, not the element', faded.split('opacity:0.5').length === 2 && /<span[^>]*opacity:0\.5/.test(faded), faded)
+
+  // The names from before 1.2
+  const layer = (props) => renderToStaticMarkup(h(Vaso, props)).replace(/vaso-\w+/g, '')
+  const { warn } = console
+  const warnings = []
+  console.warn = (message) => warnings.push(message)
+  const now = layer({ refraction: 2, frost: 3, specular: 0.9 })
+  const quiet = warnings.length === 0
+  const before = layer({ depth: 2, blur: 3, specular: 0.9 })
+  layer({ depth: 2, blur: 3, specular: 0.9 })
+  const both = layer({ variant: 'frosted', blur: 9, frost: 3, specular: 0.9 })
+  console.warn = warn
+  check('server', 'old names draw the same glass', now === before && /blur\(3px\)/.test(now), before)
+  check('server', 'and are pointed out once each', quiet && warnings.length === 2 && /`depth` is now called `refraction`/.test(warnings[0]), warnings.join(' '))
+  check('server', 'new names win over old ones and the variant', both === now, both)
 }
 
 const box = 'position:absolute;width:160px;height:160px;'
@@ -45,6 +60,8 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="white" style="${box}left:560px;top:200px;height:50px"></div>
   <div style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#000"></div>
   <div id="black" style="${box}left:740px;top:200px;height:50px"></div>
+  <div id="old" style="${box}left:560px;top:300px;height:50px"></div>
+  <div id="new" style="${box}left:740px;top:300px;height:50px"></div>
 </div></body>`
 
 const playwright = await loadPlaywright()
@@ -63,7 +80,7 @@ for (const mode of args.modes) {
   await page.evaluate(async () => {
     const { createGlass, createGlassGroup } = await import('/core.js')
     const make = (id, options) => (window[`${id}Glass`] = createGlass(document.getElementById(id), options))
-    make('text', { depth: 1, blur: 8, specular: false })
+    make('text', { refraction: 1, frost: 8, specular: false })
     make('percent', { variant: 'lens' })
     make('pixels', { variant: 'lens' })
     make('press', { variant: 'clear', pressable: true })
@@ -73,6 +90,8 @@ for (const mode of args.modes) {
     window.fadesGlass.add(document.querySelector('#fades > div'))
     make('white', { tone: 'dark', specular: false })
     make('black', { tone: 'light', specular: false })
+    make('old', { depth: -2, light: 90 })
+    make('new', { depth: 1, refraction: -2, light: 90 })
   })
   await page.waitForTimeout(1200)
   const layer = (id, property) => page.evaluate(([id, property]) => document.querySelector(`#${id} > [data-vaso]`).style[property], [id, property])
@@ -99,6 +118,12 @@ for (const mode of args.modes) {
 
   const maps = await page.evaluate(() => ['percent', 'pixels'].map((id) => document.querySelector(`#${id} feImage`)?.getAttribute('href')))
   check(mode, 'border-radius: 50% bends like a circle', !!maps[0] && maps[0] === maps[1])
+
+  const drawn = await page.evaluate(() => ['old', 'new'].map((id) => {
+    const scales = [...document.querySelectorAll(`#${id} feDisplacementMap`)].map((map) => map.getAttribute('scale'))
+    return JSON.stringify([scales, document.querySelector(`#${id} > [data-vaso]`).style.boxShadow])
+  }))
+  check(mode, 'refraction is depth', drawn[0] === drawn[1] && /-\d/.test(drawn[0]), drawn.join(' '))
 
   await page.focus('#press input')
   await page.keyboard.down('Space')

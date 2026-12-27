@@ -1,4 +1,4 @@
-// How a glass looks before anything is measured: presets, tone and tint
+// How a glass looks before anything is measured: names, presets, tone and tint
 
 /** A starting point for the glass's settings. Any setting passed alongside wins over the variant's */
 export type Variant = 'clear' | 'frosted' | 'lens'
@@ -7,6 +7,44 @@ export type Variant = 'clear' | 'frosted' | 'lens'
 export type Tone = 'light' | 'dark'
 
 type Optics = { depth?: number; blur?: number; dispersion?: number | false; specular?: number | false }
+
+/** Settings that go by Figma's names. The values are the same as under the old names */
+export type FigmaNames = {
+  /** How strongly the backdrop bends at the rim, -5 to 5. Negative values make a concave glass. Default 0, or 1 on a
+   * group */
+  refraction?: number
+  /** Backdrop blur in pixels. Default 0.1 */
+  frost?: number
+}
+
+declare const process: { env: { NODE_ENV?: string } }
+
+const RENAMED = { depth: 'refraction', blur: 'frost' } as const
+const warned = new Set<string>()
+
+function warnRenamed(name: keyof typeof RENAMED) {
+  if (warned.has(name)) return
+  warned.add(name)
+  // Bundlers replace this exact expression. Without one there's no `process`, and no way to tell development from
+  // production, so nothing is logged
+  try {
+    if (process.env.NODE_ENV === 'production') return
+  } catch {
+    return
+  }
+  console.warn(`vaso: \`${name}\` is now called \`${RENAMED[name]}\`, with the same values. The old name works until 2.0.`)
+}
+
+// The engine keeps its own names. Given both, the new one wins
+function withOldNames<T extends Optics & FigmaNames>(options: T): T {
+  const result = { ...options }
+  for (const old of Object.keys(RENAMED) as (keyof typeof RENAMED)[]) {
+    if (options[old] !== undefined) warnRenamed(old)
+    const value = options[RENAMED[old]]
+    if (value !== undefined) (result as Record<string, unknown>)[old] = value
+  }
+  return result
+}
 
 const VARIANTS: Record<Variant, Optics> = {
   // Buttons, pills, toolbars: a clear bend at the rim, content behind stays recognizable
@@ -23,8 +61,9 @@ const TONES: Record<Tone, { tint: string; ink: string }> = {
   dark: { tint: 'rgba(0, 0, 0, 0.56)', ink: '#fff' },
 }
 
-/** The variant's settings with the ones passed explicitly on top */
-export function withVariant<T extends Optics & { variant?: Variant }>(options: T): T {
+/** The settings to draw with: the variant's, with the ones passed explicitly on top, under the engine's names */
+export function resolveLook<T extends Optics & FigmaNames & { variant?: Variant }>(given: T): T {
+  const options = withOldNames(given)
   // Plain JavaScript can pass anything here, and an unknown name shouldn't throw
   const preset = options.variant && VARIANTS[options.variant]
   if (!preset) return options

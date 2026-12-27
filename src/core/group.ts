@@ -23,20 +23,20 @@ import { createElastic, elasticAmount, type Elastic } from './elastic'
 import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
-import { fadeStyle, parseColor, tintOf, type Tone, type Variant, withVariant } from './look'
+import { fadeStyle, type FigmaNames, parseColor, resolveLook, tintOf, type Tone, type Variant } from './look'
 import { BEZEL_RATIO, cornerRadius, type MapEffect, type Outset, REFRACTION, resolveOutset } from './optics'
 import { carriesContent, prefersReducedTransparency, REDUCED_TRANSPARENCY_BLUR } from './preferences'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, pressLens, PRESS_SWELL, type Touch } from './touch'
 
-export type GlassGroupOptions = {
+export type GlassGroupOptions = FigmaNames & {
   /** A starting point for the settings below: `clear`, `frosted` or `lens`. Settings passed alongside win over it */
   variant?: Variant
   /** Width of the liquid neck between members, in px. 0 joins them without blending. Default 24 */
   smooth?: number
-  /** Refraction strength at the bezel, -5 to 5. Default 1 */
+  /** @deprecated Use `refraction`. In 2.0 `depth` will be the width of the curved rim, as in Figma */
   depth?: number
-  /** Backdrop blur in px. Default 0.1 */
+  /** @deprecated Use `frost` */
   blur?: number
   /** Spectral dispersion along the refracting edge, 0 to 3, or false. Default 0.5 */
   dispersion?: number | false
@@ -109,7 +109,7 @@ const memberSettings = (options: GroupMemberOptions = {}): MemberSettings => ({
 
 export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions = {}): GlassGroup {
   let given: GlassGroupOptions = { ...options }
-  let current = withVariant(given)
+  let current = resolveLook(given)
   const id = `vaso-group-${++groupCount}`
   root.setAttribute('data-vaso-group', id)
   prepareRoot(root)
@@ -531,7 +531,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       if ((Object.keys(next) as (keyof GlassGroupOptions)[]).every((key) => next[key] === given[key])) return
       const wasPointer = current.light === 'pointer'
       given = next
-      current = withVariant(given)
+      current = resolveLook(given)
       fade()
       if (current.light === 'pointer' && !wasPointer) unwatch = watchPointer(followPointer)
       if (current.light !== 'pointer' && wasPointer) {
