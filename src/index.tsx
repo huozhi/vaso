@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   createGlass,
   createGlassGroup,
@@ -20,17 +20,48 @@ import {
 
 export type { Light, Outset, Tone, Variant } from './core'
 
-// Our own ref plus the caller's, so `ref` on <Vaso> and <VasoGroup> reaches the root element
-function useMergedRef(own: React.MutableRefObject<HTMLElement | null>, forwarded: React.ForwardedRef<HTMLElement>) {
-  const forwardedRef = useRef(forwarded)
-  forwardedRef.current = forwarded
+type AnyProps = Record<string, any>
+
+const setRef = (ref: React.Ref<HTMLElement> | undefined, node: HTMLElement | null) => {
+  if (typeof ref === 'function') return ref(node)
+  if (ref) (ref as React.MutableRefObject<HTMLElement | null>).current = node
+}
+
+// Our own ref plus the callers', so `ref` on <Vaso>, <VasoGroup> and an `asChild` child all reach the root element. The
+// callback never changes, so a caller's inline ref function doesn't detach the element on every render
+function useMergedRef(own: React.MutableRefObject<HTMLElement | null>, ...refs: (React.Ref<HTMLElement> | undefined)[]) {
+  const latest = useRef(refs)
+  latest.current = refs
   const [merged] = useState(() => (node: HTMLElement | null) => {
     own.current = node
-    const target = forwardedRef.current
-    if (typeof target === 'function') target(node)
-    else if (target) target.current = node
+    for (const ref of latest.current) setRef(ref, node)
   })
   return merged
+}
+
+// `asChild`: the glass's props merged into the child's own. The child's win, except that styles and classes add up and
+// both event handlers run, the child's first
+function mergeProps(ours: AnyProps, theirs: AnyProps) {
+  const merged: AnyProps = { ...ours, ...theirs }
+  for (const name of Object.keys(ours)) {
+    const a = ours[name]
+    const b = theirs[name]
+    if (name === 'style') merged.style = { ...a, ...b }
+    else if (name === 'className') merged.className = [a, b].filter(Boolean).join(' ')
+    else if (/^on[A-Z]/.test(name) && typeof a === 'function' && typeof b === 'function') {
+      merged[name] = (...args: unknown[]) => {
+        const result = b(...args)
+        a(...args)
+        return result
+      }
+    }
+  }
+  return merged
+}
+
+// The child's own ref: a prop since React 19, a field of the element before
+function childRef(child: React.ReactElement): React.Ref<HTMLElement> | undefined {
+  return parseInt(React.version, 10) >= 19 ? (child.props as AnyProps).ref : (child as unknown as { ref?: React.Ref<HTMLElement> }).ref
 }
 
 // The group a <Vaso> belongs to, if it sits inside a <VasoGroup>
@@ -43,6 +74,12 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    * @default 'div'
    */
   component?: string | React.ComponentType<React.HTMLAttributes<Element>>
+
+  /** Turn the only child into the glass instead of wrapping it in another element: `<Vaso asChild><button>…`. The
+   * child needs to take `ref`, `style` and `children`, as DOM elements and most components do. `component` is ignored
+   * @default false
+   */
+  asChild?: boolean
 
   /** Content on top of the glass */
   children?: React.ReactNode
@@ -146,6 +183,7 @@ function warnGroupOwned(props: VasoProps) {
 const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) {
   const {
     component: WrapComponent = 'div',
+    asChild,
     children,
     variant,
     width,
@@ -190,8 +228,12 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     pressable,
     ripple,
   }
+  const child = asChild ? React.Children.only(children) : null
+  const slot = isValidElement<AnyProps>(child) ? child : null
+  if (asChild && !slot) throw new Error('vaso: `asChild` needs a single element as its child.')
+  const slotRef = slot ? childRef(slot) : undefined
   // Whether the caller placed the glass with an inline style, which is left alone
-  const positioned = style?.position !== undefined
+  const positioned = (slot?.props.style ?? {}).position !== undefined || style?.position !== undefined
 
   // What the server renders and the first paint shows: frosted glass with its rim. After mount the glass layer
   // belongs to vaso/core, so this style object never changes and React never writes to it again
@@ -232,16 +274,18 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     memberRef.current?.update({ outset, px, py, radius })
   })
 
+  const rootProps = {
+    ...htmlProps,
+    'data-vaso-root': '',
+    style: { ...glassRootStyle, ...toneStyle(tone), ...style },
+    ref: useMergedRef(rootRef, ref, slotRef),
+  }
+  // Always a <span>, whatever the root is: a copy of the root's own element would nest a button in a button
+  const layer = <span aria-hidden="true" data-vaso={id} style={layerStyle} />
+  if (slot) return cloneElement(slot, { ...mergeProps(rootProps, slot.props), ref: rootProps.ref }, layer, slot.props.children)
   return (
-    <WrapComponent
-      {...htmlProps}
-      data-vaso-root=""
-      style={{ ...glassRootStyle, ...toneStyle(tone), ...style }}
-      // @ts-expect-error: dynamic ref assignment, improve this ref type later
-      ref={useMergedRef(rootRef, ref)}
-    >
-      {/* Always a <span>, whatever the root is: a copy of the root's own element would nest a button in a button */}
-      <span aria-hidden="true" data-vaso={id} style={layerStyle} />
+    <WrapComponent {...rootProps}>
+      {layer}
       {children}
     </WrapComponent>
   )
