@@ -61,7 +61,7 @@
 .scene { height: clamp(420px, 39vw, 570px); color: white; background: #77a7bb; margin-top: clamp(14px, 2.5vw, 36px); }
 .scene-theme { position: absolute; bottom: 32px; right: 32px; }
 .scene-theme .vaso-switching > div { position: relative; }
-.landscape, .sample > img, .word, .lenses {
+.landscape, .sample > img, .lenses {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -69,13 +69,6 @@
   object-fit: cover;
 }
 .scene .landscape { object-position: center; }
-.word {
-  display: grid;
-  place-items: center;
-  padding: 0 .075em .18em 0;
-  font: bold min(23vw, 330px)/1 Arial, sans-serif;
-  letter-spacing: -.085em;
-}
 .lenses { container-type: size; pointer-events: none; }
 .studio .lens {
   inset: 0 auto auto 0;
@@ -139,7 +132,6 @@
 .gallery .demo-how p { font-size: 15px; line-height: 1.55; color: var(--muted); margin: 4px 0 16px; }
 .gallery .demo-how p code { font-size: 13px; }
 .demo-stage { display: flex; justify-content: center; align-items: center; background: var(--panel); border-radius: 22px; min-height: 320px; }
-.support { margin: 0 0 24px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 
 @media (max-width: 860px) {
   .intro { flex-direction: column; align-items: start; }
@@ -155,7 +147,6 @@
   .install { height: 44px; font-size: 13px; }
   .install small { left: 105%; bottom: 30%; width: max-content; }
   .scene { height: 95vw; border-radius: 20px; }
-  .word { font-size: 39vw; }
   .studio .lens { width: 33vw; }
   .studio .lens + .lens { width: 21vw; }
   .studio-section h2 { margin-bottom: 24px; }
@@ -213,3 +204,65 @@
 }
 .shell footer a { font-weight: 500; color: var(--ink); }
 .shell footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* The hero is a page to use: its word can be typed over, through the glass on top of it */
+.scene.live { user-select: auto; -webkit-user-select: auto; }
+.live .landscape { pointer-events: none; user-select: none; }
+.live ::selection { background: #ffcf3f; color: #10242c; }
+.live-word-box {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 .075em .18em 0;
+  font: bold min(23vw, 330px)/1 Arial, sans-serif;
+  pointer-events: none;
+}
+.live-word {
+  position: relative;
+  pointer-events: auto;
+  white-space: nowrap;
+  min-width: .5em;
+  letter-spacing: -.085em;
+  transform-origin: 50% 85%;
+  outline: none;
+  cursor: text;
+  caret-color: #ffcf3f;
+}
+/* A caret waiting for someone to type */
+.live-word:not(:focus)::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + .1em);
+  top: .14em;
+  width: .028em;
+  height: .8em;
+  border-radius: 1em;
+  background: #ffcf3f;
+  animation: live-caret 1.1s steps(1) infinite;
+}
+@keyframes live-caret { 50% { opacity: 0; } }
+.live-wind {
+  position: absolute;
+  left: 32px;
+  bottom: 32px;
+  width: 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.live-wind:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+@media (max-width: 620px) {
+  .live-word-box { font-size: 35vw; }
+  .live-wind { left: 22px; bottom: 23px; width: 58px; height: 58px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-wind { display: none; }
+  .live-word::after { animation: none; }
+}
