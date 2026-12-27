@@ -196,7 +196,51 @@ function standInFor(element: Element) {
   return standIn
 }
 
-const zIndexOf = (style: CSSStyleDeclaration) => (style.zIndex === 'auto' ? 0 : parseInt(style.zIndex, 10) || 0)
+// An element that's stacked by its z-index among the others in the same stacking context
+type Layer = { element: Element; z: number }
+
+const isPositioned = (style: CSSStyleDeclaration) => style.position !== 'static'
+
+// Whether everything in an element is stacked together, as one layer of what's around it
+function isolates(element: Element, style: CSSStyleDeclaration) {
+  if (/^(fixed|sticky)$/.test(style.position) || style.opacity !== '1') return true
+  if (style.zIndex !== 'auto' && (isPositioned(style) || (element.parentElement && /flex|grid/.test(getComputedStyle(element.parentElement).display)))) return true
+  const effects = ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image', 'mix-blend-mode', 'isolation']
+  return (
+    effects.some((name) => !/^(none|normal|auto|)$/.test(style.getPropertyValue(name))) ||
+    /paint|layout|strict|content/.test(style.contain) ||
+    /transform|opacity|filter|perspective/.test(style.willChange)
+  )
+}
+
+// The layers an element is in, from the outside in. The last one may be positioned without isolating what's in it
+function layersOf(element: Element | null, known: Map<Element, Layer[]>): Layer[] {
+  if (!element) return []
+  const found = known.get(element)
+  if (found) return found
+  const outer = layersOf(element.parentElement, known)
+  const style = getComputedStyle(element)
+  const isolating = isolates(element, style)
+  let layers = outer
+  if (isolating || isPositioned(style)) {
+    const last = outer[outer.length - 1]
+    // What isolates is stacked next to a positioned element around it that doesn't, instead of in it
+    const around = last && !isolates(last.element, getComputedStyle(last.element)) ? outer.slice(0, -1) : outer
+    layers = [...around, { element, z: isolating && style.zIndex !== 'auto' ? parseInt(style.zIndex, 10) || 0 : 0 }]
+  }
+  known.set(element, layers)
+  return layers
+}
+
+// Whether one element is painted over another that has layers `below`
+function isOver(layers: Layer[], below: Layer[]) {
+  const i = below.findIndex((layer, i) => layer.element !== layers[i]?.element)
+  if (i < 0) return layers.length > below.length
+  const [a, b] = [layers[i], below[i]]
+  if (!a) return b.z < 0
+  if (a.z !== b.z) return a.z > b.z
+  return !!(b.element.compareDocumentPosition(a.element) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
 
 function hasVisibleContent(element: Element, style: CSSStyleDeclaration) {
   if (/^(IMG|VIDEO|CANVAS|SVG|PICTURE)$/i.test(element.tagName)) return true
@@ -321,13 +365,12 @@ function isLoose(element: Element, source: Element, position: string) {
 
 // The margin above the first thing in a box moves the box itself down, unless something keeps it in. The copy's root
 // always keeps it in, and already is where the source ended up, so that margin would count twice
-function dropEscapedMargin(source: Element, clones: Map<Element, Element>) {
-  let top = source.getBoundingClientRect().top
-  for (let node: Element | null = source; node; ) {
-    let first: Element | null = null
+function dropEscapedMargin(source: HTMLElement, clones: Map<Element, Element>) {
+  for (let node: HTMLElement | null = source; node; ) {
+    let first: HTMLElement | undefined
     for (const child of node.childNodes) {
       if (child.nodeType === Node.TEXT_NODE && child.textContent!.trim()) return
-      if (!(child instanceof Element)) continue
+      if (!(child instanceof HTMLElement)) continue
       const style = getComputedStyle(child)
       if (style.display === 'none' || style.float !== 'none' || /^(absolute|fixed)$/.test(style.position)) continue
       first = child
@@ -335,12 +378,13 @@ function dropEscapedMargin(source: Element, clones: Map<Element, Element>) {
     }
     if (!first) return
     const margin = parseFloat(getComputedStyle(first).marginTop) || 0
-    const next = first.getBoundingClientRect().top
-    // It's still inside if the first thing starts below the box
-    if (Math.abs(next - top) > Math.max(0.5, Math.abs(margin) / 2)) return
+    // It's still inside if the first thing starts below the box. Measured without transforms, in whole pixels.
+    // <body> has no offset of its own: what's in it is measured from the page
+    const top = node === document.body ? node.getBoundingClientRect().top + window.scrollY : first.offsetParent === node ? -node.clientTop : node.offsetTop
+    const below: number = first.offsetTop - top
+    if (Math.abs(below) > Math.max(1, Math.abs(margin) / 2)) return
     const clone = clones.get(first)
     if (margin && clone) (clone as HTMLElement).style.marginTop = '0'
-    top = next
     node = first
   }
 }
@@ -371,6 +415,9 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
     const clone = element === source ? cloneRoot(source) : SEALED.test(element.tagName) ? placeholderFor(element) : (element.cloneNode(false) as Element)
     clones.set(element, clone)
     if (clones.size > MAX_SOURCE_ELEMENTS || SEALED.test(element.tagName)) return clone
+    // Columns are filled again in the copy, so they need all there is
+    const { columnCount, columnWidth } = getComputedStyle(element)
+    whole ||= columnCount !== 'auto' || columnWidth !== 'auto'
     for (const child of element.childNodes) {
       if (!(child instanceof Element)) {
         clone.appendChild(child.cloneNode(false))
@@ -397,7 +444,8 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
   const root = build(source, false) as HTMLElement
   if (clones.size > MAX_SOURCE_ELEMENTS) return TOO_LARGE
 
-  const glassZ = zIndexOf(getComputedStyle(glass.wrapper))
+  const known = new Map<Element, Layer[]>()
+  const glassLayers = layersOf(glass.wrapper, known)
   const removed = new Set<Element>()
   // Content painted above the glass, left out of the copy
   const above: Element[] = []
@@ -424,20 +472,22 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
     const isGlassLayer =
       element.hasAttribute(GLASS_LAYER_ATTRIBUTE) ||
       (element.tagName.toLowerCase() === 'svg' && !!element.parentElement?.hasAttribute(GLASS_ROOT_ATTRIBUTE))
-    // Positioned content that stacks above the glass layer isn't behind it. Its ancestors always stay
-    const isAbove =
-      style.position !== 'static' &&
-      !element.contains(glass.container) &&
-      (zIndexOf(style) > glassZ ||
-        (zIndexOf(style) === glassZ &&
-          !!(glass.container.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)))
+    // Content that's stacked above the glass isn't behind it. The glass's ancestors always stay
+    const isAbove = !element.contains(glass.container) && isOver(layersOf(element, known), glassLayers)
     // This glass moves on its own, so its box gets a separate copy (see cloneOwnBox)
     if (element === glass.wrapper || isGlassLayer || isAbove || style.display === 'none') {
       if (isAbove) above.push(element)
       removed.add(element)
       if (isGlassLayer) clone.remove()
-      else clone.replaceWith(standInFor(element))
+      // Leaves its room, unless it takes up none
+      else clone.replaceWith(isAbove && !/^(absolute|fixed)$/.test(style.position) && style.display !== 'none' ? placeholderFor(element) : standInFor(element))
       return
+    }
+    // The glass is in here too, so these apply to it already, and to the copy with it
+    if (element.contains(glass.wrapper)) {
+      Object.assign(clone.style, { opacity: '1', filter: 'none', maskImage: 'none', clipPath: 'none', mixBlendMode: 'normal' })
+      // A filter also makes it what the content in it is placed by
+      if (element !== source && style.filter !== 'none' && style.position === 'static') Object.assign(clone.style, { position: 'relative', inset: 'auto' })
     }
     hasContent ||= style.visibility !== 'hidden' && hasVisibleContent(element, style)
     replaceId(clone, element.id)
@@ -503,7 +553,7 @@ function cloneBackdrop(source: HTMLElement, glass: Glass) {
       new Promise((resolve) => setTimeout(resolve, MAX_READY_WAIT)),
     ])
   // A pruned copy only covers its region, so it has to be cloned again once the glass leaves it
-  return { source, root, media, sealed, loose, scrollers, scrolled: new Map<Element, { top: number; left: number; start: { top: number; left: number } }>(), fields, space: space as HTMLElement | null, ready, kept, above, region: pruned ? region : undefined }
+  return { source, root, grows: grows(source), media, sealed, loose, scrollers, scrolled: new Map<Element, { top: number; left: number; start: { top: number; left: number } }>(), fields, space: space as HTMLElement | null, ready, kept, above, region: pruned ? region : undefined }
 }
 
 // Make a clone a static picture, placed with left/top by the copy. Drop the original's own offsets,
@@ -584,43 +634,72 @@ function applySourceStyles(root: HTMLElement, source: HTMLElement) {
   if (lineHeight && fontSize) root.style.lineHeight = String(lineHeight / fontSize)
 }
 
+// Whether an element is as high as what's in it, so that percentages of its height in there don't count. Browsers
+// without `computedStyleMap` can't tell
+function grows(element: HTMLElement) {
+  if (/^(absolute|fixed)$/.test(getComputedStyle(element).position)) return false
+  if (element.parentElement && /flex|grid/.test(getComputedStyle(element.parentElement).display)) return false
+  return element.computedStyleMap?.().get('height')?.toString() === 'auto'
+}
+
 const isPainted = (style: CSSStyleDeclaration) => !isTransparent(style.backgroundColor) || style.backgroundImage !== 'none'
 
+// Whether nothing behind an element can be seen where the glass is
+function hides(element: HTMLElement, glassRect: DOMRect) {
+  const style = getComputedStyle(element)
+  if (!/^(#|rgb\(|color\([^/]*\)$)/.test(style.backgroundColor) || style.opacity !== '1' || style.mixBlendMode !== 'normal') return false
+  if (style.maskImage !== 'none' || style.clipPath !== 'none' || style.filter !== 'none') return false
+  const rect = element.getBoundingClientRect()
+  return (
+    rect.left <= glassRect.left + COVER_TOLERANCE &&
+    rect.top <= glassRect.top + COVER_TOLERANCE &&
+    rect.right >= glassRect.right - COVER_TOLERANCE &&
+    rect.bottom >= glassRect.bottom - COVER_TOLERANCE
+  )
+}
+
+// What's behind the glass can be anywhere on the page: next to it, or next to any of its ancestors. So this goes up
+// until an ancestor hides everything behind it, and copies the last one on the way that had something to show.
 function findBackdrop(glass: Glass): Clone | null {
-  // A transparent ancestor may contain only another glass's icons. Stopping there
-  // loses an image or video immediately behind that ancestor and fills the copy
-  // with the page color instead. Prefer the nearest ancestor that paints behind the
-  // glass itself or through a child (media, or a decoration like a glow); fall back
-  // to the first ancestor with any content for text-only backdrops.
   const glassRect = glass.container.getBoundingClientRect()
-  const paintsBehind = (child: Element) =>
-    child !== glass.wrapper &&
-    !isGlassInternal(child) &&
-    (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/i.test(child.tagName) || isPainted(getComputedStyle(child))) &&
-    intersects(child.getBoundingClientRect(), glassRect)
-  // Cloning scans every element of an ancestor, so only ancestors that could be the backdrop are cloned on the way
-  // up; the ones passed over are cloned afterwards, nearest first, only if none could
-  const passed: HTMLElement[] = []
-  for (let node = glass.wrapper.parentElement; node && node !== document.documentElement; node = node.parentElement) {
-    // An ancestor smaller than the glass (a switch track under its bigger knob) leaves the overhang showing the
-    // fill color instead of what's really there, so it has to cover the glass
-    const rect = node.getBoundingClientRect()
-    const covers =
-      rect.left <= glassRect.left + COVER_TOLERANCE &&
-      rect.top <= glassRect.top + COVER_TOLERANCE &&
-      rect.right >= glassRect.right - COVER_TOLERANCE &&
-      rect.bottom >= glassRect.bottom - COVER_TOLERANCE
-    if (covers && (isPainted(getComputedStyle(node)) || [...node.children].some(paintsBehind))) {
-      const copy = cloneBackdrop(node, glass)
-      if (copy === TOO_LARGE) break
-      if (copy) return copy
-    }
-    passed.push(node)
+  const region = regionAround(glass, new DOMRect())
+  const shows = (element: Element) => {
+    if (isGlassInternal(element)) return false
+    const style = getComputedStyle(element)
+    if (style.visibility === 'hidden' || !(SEALED.test(element.tagName) || hasVisibleContent(element, style))) return false
+    return overlaps(element.getBoundingClientRect(), region, new DOMRect())
   }
-  for (const node of passed) {
+  const candidates: HTMLElement[] = []
+  let scanned = 0
+  let hidden = false
+  let inner: Element = glass.wrapper
+  for (let node = glass.wrapper.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+    const beside = [...node.children].filter((child) => child !== inner).flatMap((child) => [child, ...child.querySelectorAll('*')])
+    scanned += beside.length
+    if (scanned > MAX_SCANNED_ELEMENTS) break
+    hidden = hides(node, glassRect)
+    if (hidden || shows(node) || beside.some(shows)) candidates.unshift(node)
+    // What blends with the page behind it does so with the glass in it, so that isn't copied too
+    if (hidden || (candidates.length && getComputedStyle(node).mixBlendMode !== 'normal')) break
+    inner = node
+  }
+  for (const node of candidates) {
     const copy = cloneBackdrop(node, glass)
-    if (copy === TOO_LARGE) return null
-    if (copy) return copy
+    if (!copy || copy === TOO_LARGE) continue
+    // Once it's somewhere else, something else may be behind the glass
+    if (node === document.body) return copy
+    copy.region ??= regionAround(glass, node.getBoundingClientRect())
+    if (hidden && node === candidates[0]) {
+      const { width, height } = node.getBoundingClientRect()
+      const { left, top, right, bottom } = copy.region
+      copy.region = {
+        left: Math.max(left, -COVER_TOLERANCE),
+        top: Math.max(top, -COVER_TOLERANCE),
+        right: Math.min(right, width + COVER_TOLERANCE),
+        bottom: Math.min(bottom, height + COVER_TOLERANCE),
+      }
+    }
+    return copy
   }
   return null
 }
@@ -924,7 +1003,7 @@ function createBackdropCopy(glass: Glass) {
       left: `${x}px`,
       top: `${y}px`,
       width: `${clone.source.offsetWidth}px`,
-      height: `${clone.source.offsetHeight}px`,
+      [clone.grows ? 'minHeight' : 'height']: `${clone.source.offsetHeight}px`,
       zoom: zoom === 1 ? '' : String(zoom),
     })
     alignLoose(clone, sourceRect, containerRect, scale * zoom)
@@ -944,7 +1023,8 @@ function createBackdropCopy(glass: Glass) {
       const { style } = item.clone
       if (size !== item.size) {
         Object.assign(style, { inset: '0 auto auto 0', transition: 'none' })
-        if (item.position === 'sticky') style.position = 'relative'
+        // Sticky content is a stacking context
+        if (item.position === 'sticky') Object.assign(style, { position: 'relative', isolation: 'isolate' })
         else {
           const { width, height } = item.style()
           Object.assign(style, { margin: '0', minWidth: '0', minHeight: '0', maxWidth: 'none', maxHeight: 'none', width, height })

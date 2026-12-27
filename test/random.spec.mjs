@@ -1,7 +1,8 @@
 // Finds what nobody thought of: glass over made up pages, each against a flat picture of itself (see flat.mjs).
 //
-// PAGES are the numbers of pages that Chromium, which refracts what's really there, gets right, and that don't depend on
-// which fonts a computer has. To look for new bugs, try other numbers, and mark or fix what turns up:
+// PAGES are the numbers of pages that Chromium, which refracts what's really there, gets right, that don't depend on
+// which fonts a computer has, and that have nothing painted over the glass: a flat picture puts it behind. To look for
+// new bugs, try other numbers, and mark or fix what turns up:
 //
 //   SEEDS=160-400 pnpm test random
 
@@ -11,11 +12,10 @@ import { act, makePage } from './make-page.mjs'
 
 // prettier-ignore
 const PAGES = [
-  0, 6, 7, 8, 9, 11, 12, 13, 14, 15, 18, 19, 22, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40,
-  41, 42, 44, 46, 48, 50, 53, 54, 56, 61, 62, 64, 65, 66, 68, 70, 71, 72, 74, 75, 76, 81, 82, 83, 84, 85, 86,
-  88, 89, 91, 92, 93, 94, 96, 97, 98, 99, 100, 101, 105, 107, 108, 109, 111, 113, 118, 119, 120, 121, 122,
-  123, 124, 127, 128, 130, 131, 135, 137, 139, 140, 142, 143, 144, 146, 148, 149, 153, 154, 155, 157, 158,
-  159,
+  0, 6, 7, 8, 9, 11, 12, 13, 14, 15, 18, 19, 22, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37, 39, 40, 41,
+  42, 44, 46, 48, 50, 53, 54, 56, 61, 62, 64, 65, 66, 68, 70, 71, 72, 74, 75, 76, 81, 82, 83, 84, 85, 86, 88,
+  89, 91, 92, 93, 94, 96, 97, 98, 99, 100, 101, 105, 107, 108, 109, 111, 113, 118, 119, 120, 121, 122, 123,
+  124, 127, 128, 130, 131, 135, 137, 139, 140, 142, 143, 144, 146, 148, 149, 153, 154, 155, 157, 158, 159,
 ]
 
 // Bugs that are still there. Their tests are expected to fail, and complain once they pass: take the number out with the
@@ -23,7 +23,7 @@ const PAGES = [
 // prettier-ignore
 const KNOWN = {
   chromium: [19],
-  webkit: [6, 13, 14, 19, 32, 35, 39, 40, 53, 54, 61, 64, 75, 83, 84, 96, 97, 109, 113, 118, 130, 131, 144, 159],
+  webkit: [19, 32, 39, 75, 96, 97, 109, 113, 118, 130, 148, 159],
 }
 
 const [from, to = from] = (process.env.SEEDS ?? '').split('-').map(Number)
