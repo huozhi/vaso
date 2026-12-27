@@ -166,6 +166,8 @@ export function setAttributes(element: Element, attributes: Record<string, strin
 export function createCopyLayer() {
   const wrap = document.createElement('span')
   wrap.setAttribute('aria-hidden', 'true')
+  // What's copied can have styles of its own that take clicks (`pointer-events: auto`)
+  wrap.inert = true
   Object.assign(wrap.style, { position: 'absolute', inset: '0', overflow: 'hidden' })
   wrap.style.setProperty('-webkit-mask-image', '-webkit-radial-gradient(white, black)')
   const layer = document.createElement('span')
