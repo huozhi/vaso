@@ -15,6 +15,7 @@ import {
 } from './filter'
 import {
   BEZEL_RATIO,
+  cornerRadius,
   createSpecularShadow,
   drawLiveMap,
   getDisplacementMap,
@@ -219,8 +220,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     const width = Math.max(1, (settings.width ?? root.offsetWidth) + left + right)
     const height = Math.max(1, (settings.height ?? root.offsetHeight) + top + bottom)
     // The layer either has the explicit radius or inherits the element's CSS radius
-    const cssRadius = parseFloat(getComputedStyle(glassLayer).borderTopLeftRadius) || 0
-    const radius = Math.min(cssRadius, width / 2, height / 2)
+    const radius = cornerRadius(getComputedStyle(glassLayer), width, height)
 
     const prev = geometry
     if (prev && !(settled && prev.stale) && prev.width === width && prev.height === height && prev.radius === radius) {

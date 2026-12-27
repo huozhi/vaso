@@ -22,7 +22,7 @@ import {
 import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
-import { BEZEL_RATIO, type Outset, REFRACTION, resolveOutset } from './optics'
+import { BEZEL_RATIO, cornerRadius, type Outset, REFRACTION, resolveOutset } from './optics'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 
 export type GlassGroupOptions = {
@@ -209,7 +209,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       const { top, right, bottom, left } = member.sides
       const width = box.width + left + right
       const height = box.height + top + bottom
-      const css = member.radius ?? (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0)
+      const css = member.radius ?? cornerRadius(getComputedStyle(el), width, height)
       next.push({
         x: box.left - origin.left - left + width / 2,
         y: box.top - origin.top - top + height / 2,

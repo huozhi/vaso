@@ -30,6 +30,8 @@ const check = (mode, name, ok, detail = '') => {
 const box = 'position:absolute;width:160px;height:160px;'
 const PAGE = `<!doctype html><body style="margin:0"><div style="position:relative;width:900px;height:400px;background:#fff">
   <div id="text" style="${box}left:20px;top:20px;height:40px;font:700 24px/40px Arial;color:#000">Sharp text</div>
+  <div id="percent" style="${box}left:200px;top:20px;border-radius:50%"></div>
+  <div id="pixels" style="${box}left:380px;top:20px;border-radius:80px"></div>
 </div></body>`
 
 const playwright = await loadPlaywright()
@@ -49,6 +51,8 @@ for (const mode of args.modes) {
     const { createGlass } = await import('/core.js')
     const make = (id, options) => (window[`${id}Glass`] = createGlass(document.getElementById(id), options))
     make('text', { depth: 1, blur: 8, specular: false })
+    make('percent', { depth: 2.5 })
+    make('pixels', { depth: 2.5 })
   })
   await page.waitForTimeout(1200)
   // Pixels, decoded by the page itself: the darkest value in a clip, or its middle one
@@ -71,6 +75,9 @@ for (const mode of args.modes) {
 
   const ink = await pixels({ x: 24, y: 24, width: 130, height: 32 }, 'darkest')
   check(mode, 'content stays sharp above blurred glass', ink < 20, `darkest pixel ${ink}`)
+
+  const maps = await page.evaluate(() => ['percent', 'pixels'].map((id) => document.querySelector(`#${id} feImage`)?.getAttribute('href')))
+  check(mode, 'border-radius: 50% bends like a circle', !!maps[0] && maps[0] === maps[1])
 
   const left = await page.evaluate(() => {
     for (const key of Object.keys(window)) if (key.endsWith('Glass')) window[key].destroy()
