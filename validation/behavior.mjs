@@ -84,6 +84,18 @@ const PAGE = `<!doctype html><style>
 </div></body>`
 
 const playwright = await loadPlaywright()
+// Safari and Firefox refract a copy of what's behind the glass, so everything in it has to be where the original is and
+// look like it. Each of these places its content by something else
+const GLASS = '<div id="glass" style="position:absolute;left:100px;top:120px;width:300px;height:120px"></div>'
+const IN_FLOW = '<div id="glass" style="position:relative;width:300px;height:120px"></div>'
+const LAYOUTS = {
+  'in a page without a size': `<div style="position:absolute;inset:0;background:#8cf"><b style="color:#fff">x</b></div>${GLASS}`,
+  'placed by a box further up': `<main style="position:relative;padding:30px"><section style="height:300px;margin-left:40px"><div style="position:absolute;inset:0;background:#8cf">x</div>${GLASS}</section></main>`,
+  'fixed to the window': `<div style="position:fixed;inset:0;background:#8cf"></div><div style="height:1500px">x</div>${GLASS.replace('absolute', 'fixed')}`,
+  'below a margin that leaves its box': `<section style="background:#eee"><h2 style="margin:50px 0">x</h2><div style="height:300px;background:#8cf">x</div>${GLASS}</section>`,
+  'around a glass that takes up room': `<section style="background:#eee;padding:20px"><p>x</p>${IN_FLOW}<p style="height:100px;background:#8cf">x</p></section>`,
+}
+
 for (const mode of args.modes) {
   const { engine, userAgent } = MODES[mode]
   const browser = await playwright[engine].launch({ headless: !args.headed })
@@ -94,6 +106,7 @@ for (const mode of args.modes) {
   await page.route('http://vaso.test/**', (route) => {
     const url = route.request().url()
     if (url.endsWith('core.js')) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.join(dist, 'core.js'), 'utf8') })
+    if (url.includes('/layout/')) return route.fulfill({ contentType: 'text/html', body: `<!doctype html><body style="margin:0">${LAYOUTS[decodeURIComponent(url.split('/layout/')[1])]}` })
     if (!url.endsWith('frame.html')) return route.fulfill({ contentType: 'text/html', body: PAGE })
     frames++
     return route.fulfill({ contentType: 'text/html', body: '<body style="background:#000">' })
@@ -280,6 +293,27 @@ for (const mode of args.modes) {
     return document.querySelectorAll('[data-vaso], [data-vaso-root] > svg').length
   })
   check(mode, 'destroy removes everything', left === 0, `${left} left`)
+
+  for (const layout of Object.keys(LAYOUTS)) {
+    await page.goto(`http://vaso.test/layout/${encodeURIComponent(layout)}`)
+    const off = await page.evaluate(async () => {
+      const originals = [...document.querySelectorAll('body *:not(#glass)')]
+      originals.forEach((element, i) => (element.dataset.at = i))
+      const { createGlass } = await import('/core.js')
+      createGlass(document.getElementById('glass'), { variant: 'clear' })
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      scrollTo(0, 60)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      const look = (element) => {
+        const { left, top, width, height } = element.getBoundingClientRect()
+        return [...[left, top, width, height].map(Math.round), getComputedStyle(element).webkitTextFillColor].join(' ')
+      }
+      const copies = [...document.querySelectorAll('#glass [data-at]')]
+      if (!copies.length && !CSS.supports('backdrop-filter', 'url(#a)')) return 'no copy'
+      return copies.map((copy) => [look(originals[copy.dataset.at]), look(copy)]).find(([a, b]) => a !== b)?.join(' → ')
+    })
+    check(mode, `the copy matches content ${layout}`, !off, off)
+  }
   check(mode, 'no page errors', !errors.length, errors[0])
   await browser.close()
 }
