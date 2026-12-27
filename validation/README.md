@@ -58,6 +58,22 @@ For `ab.mjs`, serve the base build from a second checkout (`git worktree add ../
 `pnpm build && pnpm devjar dev site --port 3001` there). Run it once with the same URL on both sides first: demos animated by time rather than
 by input (Materials, Liquid touch) differ from themselves a little, and that's the noise to ignore.
 
+## Which check to reach for
+
+The same pixels behind the glass have to look the same through it. That is the one thing that's true of all glass, and
+it lets a page make its own right answer: a picture of itself. Comparing two builds can't do that, since a bug that's
+in both of them shows no difference.
+
+| Question | Check |
+| --- | --- |
+| Does the glass show what's really there? | `layouts.mjs`. When a page looks wrong through the glass, add how it's built to `PAGES` first, see it fail, then fix it |
+| Does the API do what it says, and leave the page alone? | `behavior.mjs` |
+| Is it good glass, whoever made it? | `site/public/spec.mjs`, on `/spec` or any other page |
+| Did a refactor change anything? | `ab.mjs`, and only then |
+
+Run `layouts.mjs` and `behavior.mjs` with `--modes chromium,webkit,firefox` before a release: Chromium refracts the
+real page, so on its own it can't fail the first one.
+
 ## `probe.js`: diagnostics in any browser
 
 `probe.js` reports what vaso built on the page: each glass's rendering path (`backdrop`, `copy` or `frosted`), each

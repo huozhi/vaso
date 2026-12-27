@@ -1,4 +1,4 @@
-// The liquid glass spec: 7 rules, and the test for them. It only reads screenshots, so it works on any implementation.
+// The liquid glass spec: 8 rules, and the test for them. It only reads screenshots, so it works on any implementation.
 //
 // 1. Mark three elements on a page that shows the glass:
 //      data-spec-glass      the glass
@@ -14,8 +14,9 @@
 /** `limit` is what a value has to reach (`least`) or stay within */
 export const rules = [
   { id: 'refracts', rule: 'Bends what is behind its rim. Blur alone is not glass.', limit: 3, least: true, unit: ' px' },
+  { id: 'faithful', rule: 'Shows what is really behind it, however the page is built.', limit: 2, unit: '% of it is wrong' },
   { id: 'follows', rule: 'Keeps up when the page behind it moves.', limit: 2.5, unit: ' px off' },
-  { id: 'single', rule: 'Never repeats a control behind it for the keyboard or a screen reader.', limit: 0, unit: ' extra' },
+  { id: 'single', rule: 'Never repeats a control behind it for the keyboard, a screen reader or a form.', limit: 0, unit: ' extra' },
   { id: 'sharp', rule: 'Keeps the text and icons on it sharp.', limit: 12, unit: ' of 255 off' },
   { id: 'clickable', rule: 'Lets clicks reach the controls on it.', limit: 0, unit: ' layers in the way' },
   { id: 'legible', rule: 'Keeps its text readable over black and over white.', limit: 4.5, least: true, unit: ':1' },
@@ -77,6 +78,79 @@ function paint({ pattern, medium, margin }) {
   picture.style.cssText = fill
   picture.src = canvas.toDataURL()
   return picture.decode().then(() => backdrop.replaceChildren(picture))
+}
+
+/** Fills the backdrop with columns that are each styled or placed in another way, as real pages are. Runs in the page */
+async function build({ margin }) {
+  const backdrop = document.querySelector('[data-spec-backdrop]')
+  const box = backdrop.getBoundingClientRect()
+  const glass = document.querySelector('[data-spec-glass]').getBoundingClientRect()
+  const left = Math.round(glass.left - box.left - margin)
+  const top = Math.round(glass.top - box.top - margin)
+  const width = Math.ceil((glass.width + margin * 2) / 6)
+  const height = Math.round(glass.height + margin * 2)
+  const bars = (a, b) => `background:repeating-linear-gradient(${a} 0 20px,${b} 20px 40px)`
+  const scene = document.createElement('div')
+  scene.className = 'spec-scene'
+  scene.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width * 6}px;height:${height}px;background:#fff`
+  scene.innerHTML = `<style>
+    .spec-scene > * { position: absolute; top: 0; box-sizing: border-box; width: ${width}px; height: ${height}px; margin: 0; padding: 0; border: 0; border-radius: 0 }
+    #spec-id { left: 0; ${bars('#c00', '#fc0')} }
+    [data-spec-backdrop] > .spec-scene > .spec-child { left: ${width}px; ${bars('#063', '#8f8')} }
+    .spec-scene > :nth-child(4) { left: ${width * 2}px; ${bars('#036', '#8cf')} }
+  </style><i id="spec-id"></i><i class="spec-child"></i><i></i>
+  <i style="position:fixed;left:${left + box.left + width * 3}px;top:${top + box.top}px;${bars('#603', '#f8c')}"></i>
+  <div class="spec-scroll" style="left:${width * 4}px;overflow:hidden"><p style="height:${height * 3}px;margin:0;${bars('#222', '#ccc')}"></p></div>
+  <textarea class="spec-typed" tabindex="-1" style="left:${width * 5}px;resize:none;overflow:hidden;background:#fff;color:#000;font:700 40px/1 Arial;word-break:break-all"></textarea>`
+  backdrop.replaceChildren(scene)
+  // What changes once the glass is there
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  scene.querySelector('.spec-scroll').scrollTop = 30
+  scene.querySelector('.spec-typed').value = 'H'.repeat(60)
+}
+
+/** Fills the backdrop with a screenshot of itself. Runs in the page */
+async function flatten({ png }) {
+  const backdrop = document.querySelector('[data-spec-backdrop]')
+  const box = backdrop.getBoundingClientRect()
+  const pane = document.createElement('div')
+  pane.style.cssText = 'position:absolute;inset:0;overflow:hidden'
+  const picture = new Image()
+  picture.style.cssText = `position:absolute;left:${-box.left}px;top:${-box.top}px;width:${innerWidth}px;height:${innerHeight}px;max-width:none`
+  picture.src = `data:image/png;base64,${png}`
+  await picture.decode()
+  pane.append(picture)
+  backdrop.replaceChildren(pane)
+}
+
+/** Share of the glass where two screenshots differ, in %. Runs in the blank page */
+async function compare({ a, b, glass }) {
+  const width = Math.round(glass.width)
+  const height = Math.round(glass.height)
+  const read = async (png) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${png}`
+    await image.decode()
+    const context = new OffscreenCanvas(width, height).getContext('2d')
+    context.drawImage(image, -Math.round(glass.left), -Math.round(glass.top))
+    return context.getImageData(0, 0, width, height).data
+  }
+  const [one, two] = [await read(a), await read(b)]
+  let wrong = 0
+  for (let y = 4; y < height - 4; y++) {
+    for (let x = 4; x < width - 4; x++) {
+      // Edges may land a pixel further, so the closest one around counts
+      let best = 255
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const [i, j] = [(y * width + x) * 4, ((y + dy) * width + x + dx) * 4]
+          best = Math.min(best, Math.max(...[0, 1, 2].map((channel) => Math.abs(one[i + channel] - two[j + channel]))))
+        }
+      }
+      if (best > 40) wrong++
+    }
+  }
+  return (wrong / ((width - 8) * (height - 8))) * 100
 }
 
 /** Reads the screenshots. Runs in a blank page, so the page under test can't get in the way */
@@ -208,6 +282,21 @@ export async function test(page, lab, calmDown) {
   await moveBackdrop(MOVE)
   await shoot('movedX')
   await moveBackdrop(0)
+  // The same pixels behind the glass have to look the same through it. So the page makes the right answer itself: it's
+  // photographed without the glass, and the glass is put over that picture
+  await page.evaluate(build, { margin: MARGIN })
+  await shoot('built')
+  const hideGlass = (hidden) =>
+    page.evaluate((hidden) => {
+      const { style } = document.querySelector('[data-spec-glass]')
+      if (hidden) style.setProperty('opacity', '0', 'important')
+      else style.removeProperty('opacity')
+    }, hidden)
+  await hideGlass(true)
+  await shoot('behind')
+  await hideGlass(false)
+  await page.evaluate(flatten, { png: shots.behind })
+  await shoot('flat')
   if (glass.content && calmDown) {
     await calmDown(true)
     await show('stripes')
@@ -216,17 +305,21 @@ export async function test(page, lab, calmDown) {
   await hideContent(false)
   const seen = await lab.evaluate(analyse, { shots, glass, margin: MARGIN })
 
-  const values = { refracts: seen.bend, follows: Math.abs(seen.moved - MOVE) }
+  const values = { refracts: seen.bend, faithful: await lab.evaluate(compare, { a: shots.built, b: shots.flat, glass }), follows: Math.abs(seen.moved - MOVE) }
   values.single = await page.evaluate(async () => {
     const button = document.createElement('button')
     button.textContent = 'spec probe'
-    document.querySelector('[data-spec-backdrop]').appendChild(button)
+    // A copy of the same name would switch it off
+    const radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'spec-probe', checked: true })
+    document.querySelector('[data-spec-backdrop]').append(button, radio)
     await new Promise((resolve) => setTimeout(resolve, 600))
     const live = [...document.querySelectorAll('button')].filter(
       (el) => el.textContent === 'spec probe' && !el.closest('[inert]') && (el.tabIndex >= 0 || !el.closest('[aria-hidden="true"]')),
     )
+    const lost = radio.checked ? 0 : 1
     button.remove()
-    return live.length - 1
+    radio.remove()
+    return live.length - 1 + lost
   })
   if (!glass.content) {
     for (const id of ['sharp', 'clickable', 'legible', 'calm']) values[id] = 'nothing is marked data-spec-content'
