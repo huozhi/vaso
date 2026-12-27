@@ -25,6 +25,7 @@ import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
 import { parseColor, tintOf, type Tone, type Variant, withVariant } from './look'
 import { BEZEL_RATIO, cornerRadius, type MapEffect, type Outset, REFRACTION, resolveOutset } from './optics'
+import { carriesContent, prefersReducedTransparency, REDUCED_TRANSPARENCY_BLUR } from './preferences'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, pressLens, PRESS_SWELL, type Touch } from './touch'
 
@@ -268,15 +269,19 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     return next
   }
 
+  // With reduced transparency, a group whose members carry content frosts over (see REDUCED_TRANSPARENCY_BLUR)
+  const isFrosted = () => prefersReducedTransparency() && [...members.keys()].some((el) => carriesContent(el, [el.querySelector(`:scope > [${GLASS_LAYER_ATTRIBUTE}]`)]))
+
   const writeFilter = () => {
-    const depth = current.depth ?? 1
-    const blur = current.blur ?? 0.1
+    const frosted = isFrosted()
+    const depth = frosted ? 0 : current.depth ?? 1
+    const blur = frosted ? Math.max(current.blur ?? 0, REDUCED_TRANSPARENCY_BLUR) : current.blur ?? 0.1
     // The map stores unit vectors, so double the scale to reach the full offset (as a single glass does)
     const scale = 2 * depth * bezel * REFRACTION
     const { spread, spectrum } = dispersionBands({
       bezel,
       depth,
-      dispersion: current.dispersion ?? 0.5,
+      dispersion: frosted ? false : current.dispersion ?? 0.5,
       shorterSide: rects.length ? Math.min(...rects.map((r) => Math.min(r.width, r.height))) : 0,
       copy: copyMode,
     })

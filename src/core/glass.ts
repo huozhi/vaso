@@ -26,7 +26,13 @@ import {
   resolveOutset,
   RESIZE_SETTLE_MS,
 } from './optics'
-import { prefersReducedMotion } from './preferences'
+import {
+  carriesContent,
+  prefersReducedMotion,
+  prefersReducedTransparency,
+  REDUCED_TRANSPARENCY_BLUR,
+  watchReducedTransparency,
+} from './preferences'
 import { stepSpring } from './spring'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, pressLens, PRESS_SWELL } from './touch'
@@ -295,11 +301,14 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   const render = () => {
     if (destroyed) return
     const { top, right, bottom, left } = sides()
-    const { depth, dispersion, specular, tint } = settings
+    const { specular, tint } = settings
+    const frosted = prefersReducedTransparency() && carriesContent(root, [glassLayer, svg])
+    const depth = frosted ? 0 : settings.depth
+    const dispersion = frosted ? false : settings.dispersion
     const present = Math.min(1, Math.max(0, presence.value))
     // Glass grows in as a lens that gains strength; with reduced motion it only fades
     const strength = prefersReducedMotion() ? 1 : presence.value
-    const blur = settings.blur * Math.max(0, strength)
+    const blur = (frosted ? Math.max(settings.blur, REDUCED_TRANSPARENCY_BLUR) : settings.blur) * Math.max(0, strength)
     const useSvgFilter = svgSupported && !!geometry?.href
     const useCopyFilter = copyMode && !!geometry?.href
 
@@ -521,6 +530,9 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     if (presence.value !== presence.target) animate()
   }
 
+  // Reduced transparency changes how the glass is drawn, not its settings
+  const unwatchTransparency = watchReducedTransparency(() => render())
+
   // A pointer light only changes the rim, so it skips everything else
   const shade = () => {
     if (!destroyed && settings.light === 'pointer') {
@@ -569,6 +581,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
       destroyed = true
       cancelAnimationFrame(frame)
       unwatch?.()
+      unwatchTransparency()
       touch.destroy()
       stopWatching?.()
       stateObserver?.disconnect()
