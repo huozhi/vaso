@@ -60,6 +60,7 @@ function App() {
 | `tone` | `'light' \| 'dark'` | - | - | Shades the glass and sets the text color to match, at a contrast of 4.5:1 or more over any backdrop. `dark` is smoky glass with white text. `tint` replaces the shade, `style.color` the text color |
 | `pressable` | `boolean` | `false` | - | Swell under a press or the Space and Enter keys, with a small lens forming under the finger. Settles without overshoot with reduced motion |
 | `ripple` | `boolean` | `false` | - | Send a ripple through the glass from every tap. Off with reduced motion |
+| `elastic` | `boolean \| number` | `false` | - | Stretch like a drop while the glass moves, whatever moves it. A number scales the effect. Off with reduced motion |
 
 `<Vaso>` forwards `ref` to its root element.
 
@@ -75,7 +76,7 @@ group follows them every frame.
 | `variant`, `depth`, `blur`, `dispersion`, `specular`, `light`, `tint`, `tone` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
-Members keep their own `outset` and `radius`; the group's props decide how the glass looks. The other glass props (`depth`, `blur`, `tint`, ...) belong on the group, and members don't support `pressable` or `ripple` yet; setting them on a member logs a warning in development. In Safari and Firefox the
+Members keep their own `outset`, `radius` and `elastic`; the group's props decide how the glass looks. The other glass props (`depth`, `blur`, `tint`, ...) belong on the group, and members don't support `pressable` or `ripple` yet; setting them on a member logs a warning in development. In Safari and Firefox the
 group refracts a copy of the backdrop, like a single `<Vaso>` does there.
 
 ### Browser Support
@@ -199,6 +200,14 @@ A high `blur` with a bright rim reads as frosted glass. `tone` keeps the text re
 <Vaso variant="frosted" tone="dark" radius={20}>
   <div className="p-4">Settings</div>
 </Vaso>
+```
+
+### Glass that moves
+
+`elastic` glass follows its own position, so any motion stretches it.
+
+```tsx
+<Vaso elastic variant="clear" style={{ transform: `translateX(${x}px)`, transition: 'transform 0.4s' }} />
 ```
 
 ## Development

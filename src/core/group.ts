@@ -19,6 +19,7 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
+import { createElastic, elasticAmount, type Elastic } from './elastic'
 import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
@@ -59,6 +60,8 @@ export type GroupMemberOptions = {
   py?: number
   /** Corner radius in px. Defaults to the element's computed `border-radius` */
   radius?: number
+  /** Stretch like a drop while the member moves. A number scales the effect, 1 being `true` */
+  elastic?: boolean | number
 }
 
 export type GroupMember = {
@@ -75,15 +78,21 @@ export type GlassGroup = {
   destroy(): void
 }
 
-type Member = { sides: { top: number; right: number; bottom: number; left: number }; radius?: number }
+type MemberSettings = {
+  sides: { top: number; right: number; bottom: number; left: number }
+  radius?: number
+  elastic: number
+}
+type Member = { settings: MemberSettings; stretch: Elastic }
 
 // Filter regions snap to this grid so moving members don't rewrite the filter every frame
 const REGION_STEP = 32
 let groupCount = 0
 
-const memberSettings = (options: GroupMemberOptions = {}): Member => ({
+const memberSettings = (options: GroupMemberOptions = {}): MemberSettings => ({
   sides: resolveOutset(options.outset, options.px, options.py),
   radius: options.radius,
+  elastic: elasticAmount(options.elastic),
 })
 
 export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions = {}): GlassGroup {
@@ -210,21 +219,35 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     shaded = null
   }
 
-  const measure = (origin: DOMRect) => {
+  const measure = (origin: DOMRect, elapsed: number) => {
     const next: RoundRect[] = []
-    for (const [el, member] of members) {
+    for (const [el, { settings, stretch }] of members) {
       const box = el.getBoundingClientRect()
-      if (!box.width && !box.height) continue
-      const { top, right, bottom, left } = member.sides
+      if (!box.width && !box.height) {
+        stretch.reset()
+        continue
+      }
+      let { top, right, bottom, left } = settings.sides
+      if (settings.elastic) {
+        // Positions within the group, so scrolling the page or moving the whole group stretches nothing
+        const at = { left: box.left - origin.left, top: box.top - origin.top, right: box.right - origin.left, bottom: box.bottom - origin.top }
+        stretch.step(at, settings.elastic, elapsed)
+        if (stretch.moving()) {
+          const tail = stretch.edges(box.width, box.height)
+          top += tail.top
+          right += tail.right
+          bottom += tail.bottom
+          left += tail.left
+        }
+      }
       const width = box.width + left + right
       const height = box.height + top + bottom
-      const css = member.radius ?? cornerRadius(getComputedStyle(el), width, height)
       next.push({
         x: box.left - origin.left - left + width / 2,
         y: box.top - origin.top - top + height / 2,
         width,
         height,
-        radius: Math.min(css, width / 2, height / 2),
+        radius: Math.min(settings.radius ?? cornerRadius(getComputedStyle(el), width, height), width / 2, height / 2),
       })
     }
     return next
@@ -314,13 +337,21 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     return { tint: color ? color[3] : 0.06, tintColor: color ? [color[0], color[1], color[2]] : undefined, rim: 0.35 + s * 1.1, glow: 0.4 * s, shadow: 0.2, sheen: 0.25 * s, rimWidth: 1.4 }
   }
 
-  const tick = () => {
+  let lastTick = 0
+  const tick = (now: number) => {
     raf = requestAnimationFrame(tick)
-    if (!visible || destroyed) return
+    if (destroyed) return
+    if (!visible) {
+      lastTick = 0
+      return
+    }
+    const elapsed = lastTick ? (now - lastTick) / 1000 : 0
+    if (!lastTick) for (const { stretch } of members.values()) stretch.reset()
+    lastTick = now
     resize()
     if (!size.width || !size.height) return
     const origin = layer.getBoundingClientRect()
-    rects = measure(origin)
+    rects = measure(origin, elapsed)
 
     const nextShape = rects.map((r) => `${r.x.toFixed(1)},${r.y.toFixed(1)},${r.width.toFixed(1)},${r.height.toFixed(1)},${r.radius.toFixed(1)}`).join(';') + `|${current.smooth ?? 24}`
     const light = lightPoint(current.light, origin, size.width, size.height)
@@ -422,15 +453,18 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   return {
     id,
     add(element, options) {
-      members.set(element, memberSettings(options))
+      const member: Member = { settings: memberSettings(options), stretch: createElastic(true) }
+      members.set(element, member)
       shapeKey = ''
       return {
         update(next) {
-          if (!members.has(element)) return
-          members.set(element, memberSettings(next))
+          if (members.get(element) !== member) return
+          member.settings = memberSettings(next)
+          if (!member.settings.elastic) member.stretch.reset()
           shapeKey = ''
         },
         remove() {
+          if (members.get(element) !== member) return
           members.delete(element)
           shapeKey = ''
         },
