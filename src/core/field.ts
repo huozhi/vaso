@@ -2,7 +2,7 @@
 // same refraction profile as a single glass. Groups union their members' rounded rectangles here with a smooth
 // minimum, which is what makes neighbouring glass flow into each other.
 
-import { type MapEffect, sampleProfile } from './optics'
+import { BEZEL_RATIO, type MapEffect, sampleProfile } from './optics'
 
 /** A rounded rectangle by its center and size, in the field's pixel space */
 export type RoundRect = { x: number; y: number; width: number; height: number; radius: number }
@@ -21,11 +21,25 @@ export function sdRoundRect(px: number, py: number, rect: RoundRect) {
   return Math.min(Math.max(qx, qy), 0) + Math.sqrt(ox * ox + oy * oy) - r
 }
 
-/** Polynomial smooth minimum: unions two fields with a liquid neck about `k` wide */
-export function smin(a: number, b: number, k: number) {
-  const h = Math.max(k - Math.abs(a - b), 0) / k
-  return Math.min(a, b) - h * h * k * 0.25
+// Which way is out of a rounded rectangle, written here to spare an object for every cell
+let outX = 0
+let outY = 0
+function normalOf(px: number, py: number, rect: RoundRect) {
+  const hw = rect.width / 2
+  const hh = rect.height / 2
+  const r = Math.min(rect.radius, hw, hh)
+  const qx = Math.abs(px - rect.x) - hw + r
+  const qy = Math.abs(py - rect.y) - hh + r
+  // Out of the nearest corner, or else of the nearest side
+  const x = qx > 0 ? qx : qy > 0 || qy > qx ? 0 : 1
+  const y = qy > 0 ? qy : x > 0 ? 0 : 1
+  const length = Math.sqrt(x * x + y * y)
+  outX = (px < rect.x ? -x : x) / length
+  outY = (py < rect.y ? -y : y) / length
 }
+
+/** How wide the curved rim of a shape is */
+export const bezelOf = (rect: RoundRect) => Math.max(1, (Math.min(rect.width, rect.height) / 2) * BEZEL_RATIO)
 
 export function rectBounds(rects: RoundRect[], pad = 0): Bounds {
   const b: Bounds = [Infinity, Infinity, -Infinity, -Infinity]
@@ -55,6 +69,10 @@ export class Field {
   grid = new Float32Array(0)
   normalX = new Float32Array(0)
   normalY = new Float32Array(0)
+  /** How wide the rim is around each cell: members keep their own, and it blends where they merge */
+  bezel = new Float32Array(0)
+  /** The only shape in each cell so far, or -1 once several have merged there */
+  private owner = new Int32Array(0)
   /** The part of the grid sampled for the current shapes: [col0, row0, col1, row1] */
   region: Bounds = [0, 0, -1, -1]
   private image: ImageData | null = null
@@ -72,13 +90,15 @@ export class Field {
     this.grid = new Float32Array(cells)
     this.normalX = new Float32Array(cells)
     this.normalY = new Float32Array(cells)
+    this.bezel = new Float32Array(cells)
+    this.owner = new Int32Array(cells)
     this.image = new ImageData(this.cols, this.rows)
     this.bmp = null
   }
 
-  /** Samples the smooth union of `rects`. Each shape only touches the cells near it, so many small shapes stay cheap */
+  /** Samples the smooth union of `rects`, with a liquid neck about `smooth` wide. Each shape only touches the cells near it, so many small shapes stay cheap */
   sample(rects: RoundRect[], smooth: number) {
-    const { cols, rows, scale: s, grid, normalX, normalY } = this
+    const { cols, rows, scale: s, grid, normalX, normalY, bezel, owner } = this
     const margin = SHADOW_REACH + 8 + smooth
     const [bx0, by0, bx1, by1] = rects.length ? rectBounds(rects, margin) : [0, 0, -1, -1]
     const x0 = Math.max(0, Math.floor(bx0 * s))
@@ -88,7 +108,10 @@ export class Field {
     this.region = [x0, y0, x1, y1]
     if (x1 < x0 || y1 < y0) return
     for (let y = y0; y <= y1; y++) grid.fill(FAR, y * cols + x0, y * cols + x1 + 1)
-    for (const rect of rects) {
+    const seen = SHADOW_REACH + 4 + smooth / 4
+    for (let index = 0; index < rects.length; index++) {
+      const rect = rects[index]
+      const own = bezelOf(rect)
       const cx0 = Math.max(x0, Math.floor((rect.x - rect.width / 2 - margin) * s))
       const cy0 = Math.max(y0, Math.floor((rect.y - rect.height / 2 - margin) * s))
       const cx1 = Math.min(x1, Math.ceil((rect.x + rect.width / 2 + margin) * s))
@@ -97,9 +120,39 @@ export class Field {
         const py = (y + 0.5) / s
         for (let x = cx0; x <= cx1; x++) {
           const i = y * cols + x
-          const d = sdRoundRect((x + 0.5) / s, py, rect)
+          const px = (x + 0.5) / s
+          const d = sdRoundRect(px, py, rect)
           const g = grid[i]
-          grid[i] = g >= FAR ? d : smooth > 0 ? smin(g, d, smooth) : Math.min(g, d)
+          const nearest = Math.min(g, d)
+          // Shapes don't merge where nothing is drawn
+          const near = smooth > 0 && nearest < seen ? Math.max(smooth - Math.abs(g - d), 0) / smooth : 0
+          if (near === 0) {
+            if (g <= d) continue
+            grid[i] = d
+            bezel[i] = own
+            owner[i] = index
+            continue
+          }
+          // Until all shapes are in, the normals are those of the shapes themselves
+          if (owner[i] >= 0) {
+            normalOf(px, py, rects[owner[i]])
+            normalX[i] = outX
+            normalY[i] = outY
+            owner[i] = -1
+          }
+          normalOf(px, py, rect)
+          // A neck grows between edges that face different ways. Where they face the same way the shapes lie on top
+          // of each other, and together they aren't any bigger
+          const neck = Math.max(0, Math.min(1, 2 * (1 - outX * normalX[i] - outY * normalY[i])))
+          grid[i] = nearest - near * near * smooth * 0.25 * neck
+          const share = (near * near) / 2
+          const mix = d < g ? 1 - share : share
+          const nx = normalX[i] + (outX - normalX[i]) * mix
+          const ny = normalY[i] + (outY - normalY[i]) * mix
+          const length = Math.sqrt(nx * nx + ny * ny) || 1
+          normalX[i] = nx / length
+          normalY[i] = ny / length
+          bezel[i] += (own - bezel[i]) * mix
         }
       }
     }
@@ -117,13 +170,14 @@ export class Field {
   /** Displacement map: R/G hold the offset (light bends inward at the bezel), B the coverage that cuts out the
    * shape, A stays opaque so the offsets survive premultiplication. Returned as an uncompressed BMP blob URL:
    * building it is a byte copy, cheap enough for every frame of an animation. The caller revokes it.
+   * The offsets are fractions of the one at the rim of the `widest` bezel.
    * `crop` limits the image to those cells, [col0, row0, col1, row1); `effects` add displacement (ripples, presses) */
-  draw(bezel: number, crop?: Bounds, effects: MapEffect[] = []): string {
+  draw(widest: number, crop?: Bounds, effects: MapEffect[] = []): string {
     const image = this.image!
     const data = image.data
     new Uint32Array(data.buffer).fill(0xff008080)
     const [x0, y0, x1, y1] = this.region
-    const { cols, scale: s, grid, normalX, normalY } = this
+    const { cols, scale: s, grid, normalX, normalY, bezel } = this
     const extra = { x: 0, y: 0 }
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -134,8 +188,8 @@ export class Field {
         const depth = -d
         let dx = 0
         let dy = 0
-        if (depth < bezel) {
-          const m = sampleProfile(Math.max(depth, 0) / bezel)
+        if (depth < bezel[i]) {
+          const m = (sampleProfile(Math.max(depth, 0) / bezel[i]) * bezel[i]) / widest
           dx = -normalX[i] * m
           dy = -normalY[i] * m
         }
@@ -188,7 +242,7 @@ export class Field {
     return URL.createObjectURL(new Blob([out], { type: 'image/bmp' }))
   }
 
-  /** The sampled region as distance + normal texels for the GPU highlights */
+  /** The sampled region as distance, normal and bezel texels for the GPU highlights */
   pack(into: Float32Array) {
     const [x0, y0, x1, y1] = this.region
     const width = Math.max(0, x1 - x0 + 1)
@@ -201,6 +255,7 @@ export class Field {
         data[o] = this.grid[i]
         data[o + 1] = this.normalX[i]
         data[o + 2] = this.normalY[i]
+        data[o + 3] = this.bezel[i]
       }
     }
     return { data, width, height, x0, y0 }
