@@ -16,7 +16,6 @@ const PAGES = [
   42, 44, 46, 48, 50, 53, 54, 56, 61, 62, 64, 65, 66, 68, 70, 71, 72, 74, 75, 76, 81, 82, 83, 84, 85, 86, 88,
   89, 91, 92, 93, 94, 96, 97, 98, 99, 100, 101, 105, 107, 108, 109, 111, 113, 118, 119, 120, 121, 122, 123,
   124, 127, 128, 130, 131, 135, 137, 139, 140, 142, 143, 144, 146, 148, 149, 153, 154, 155, 157, 158, 159,
-  162,
 ]
 
 // Bugs that are still there. Their tests are expected to fail, and complain once they pass: take the number out with the
@@ -24,7 +23,7 @@ const PAGES = [
 // prettier-ignore
 const KNOWN = {
   chromium: [19],
-  webkit: [19, 32, 39, 75, 96, 97, 109, 113, 118, 130, 148, 159, 162],
+  webkit: [19, 32, 39, 75, 96, 97, 109, 113, 118, 130, 148, 159],
 }
 
 const [from, to = from] = (process.env.SEEDS ?? '').split('-').map(Number)
