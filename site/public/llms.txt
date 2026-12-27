@@ -36,7 +36,8 @@ The glass sizes itself to its children and refracts whatever is painted behind i
 
 ## Props
 
-All standard HTML attributes (className, style, onClick, ...) pass through to the root element.
+All standard HTML attributes (className, style, onClick, ...) pass through to the root element. A class that positions the
+root (`absolute`, `fixed`) works; the glass only makes a static root `position: relative`.
 
 | Prop | Type | Default | Range | Meaning |
 |---|---|---|---|---|
@@ -52,6 +53,7 @@ All standard HTML attributes (className, style, onClick, ...) pass through to th
 | `light` | number \| `'pointer'` | top left | 0–360 | Where the light comes from: degrees (0 above, 90 right) or `'pointer'` to follow the cursor |
 | `pressable` | boolean | `false` | – | Swells under a press, with a small lens under the finger; no overshoot with `prefers-reduced-motion` |
 | `ripple` | boolean | `false` | – | A ripple runs through the glass from every tap; off with `prefers-reduced-motion` |
+| `px` / `py` | number | – | – | Deprecated, use `outset={{ x, y }}` |
 
 `<Vaso>` forwards `ref` to its root element.
 
@@ -72,7 +74,6 @@ import { Vaso, VasoGroup } from 'vaso'
 Group props: `smooth` (neck width in px, default 24), `depth` (default 1), `blur`, `dispersion`, `specular`, `light`,
 `overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset` and `radius`.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
-| `px` / `py` | number | – | – | Deprecated, use `outset={{ x, y }}` |
 
 Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`.
 

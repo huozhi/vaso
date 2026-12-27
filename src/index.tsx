@@ -167,12 +167,21 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     pressable,
     ripple,
   }
+  // Whether the caller placed the glass with an inline style, which is left alone
+  const positioned = style?.position !== undefined
+
   // What the server renders and the first paint shows: frosted glass with its rim. After mount the glass layer
   // belongs to vaso/core, so this style object never changes and React never writes to it again
   const [layerStyle] = useState(() => initialGlassStyle(options) as React.CSSProperties)
 
   useIsomorphicLayoutEffect(() => {
     const root = rootRef.current!
+    // The inline position is for the server's HTML, where nobody can tell what the page's CSS says. Here we can: a class
+    // that positions the glass (`fixed`, `absolute`) wins, and only a static root needs ours
+    if (!positioned) {
+      root.style.position = ''
+      if (getComputedStyle(root).position === 'static') root.style.position = glassRootStyle.position
+    }
     if (group) {
       warnGroupOwned(props)
       // Inside a group the group draws the glass; this element only lends it its shape
