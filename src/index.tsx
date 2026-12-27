@@ -160,6 +160,12 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 
   /** Send a ripple through the glass from every tap. Off when the visitor prefers reduced motion */
   ripple?: boolean
+
+  /** Stretch like a drop while the glass moves, whatever moves it: CSS, a drag, an animation library. A number scales
+   * the effect, 1 being `true`. Off when the visitor prefers reduced motion
+   * @default false
+   */
+  elastic?: boolean | number
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
@@ -201,6 +207,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     tone,
     pressable,
     ripple,
+    elastic,
     style,
     ...htmlProps
   } = props
@@ -227,7 +234,9 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     tone,
     pressable,
     ripple,
+    elastic,
   }
+  const memberOptions = { outset, px, py, radius, elastic }
   const child = asChild ? React.Children.only(children) : null
   const slot = isValidElement<AnyProps>(child) ? child : null
   if (asChild && !slot) throw new Error('vaso: `asChild` needs a single element as its child.')
@@ -252,7 +261,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
       // Inside a group the group draws the glass; this element only lends it its shape
       const layer = root.querySelector<HTMLElement>(':scope > [data-vaso]')
       if (layer) layer.style.display = 'none'
-      const member = group.add(root, { outset, px, py, radius })
+      const member = group.add(root, memberOptions)
       memberRef.current = member
       return () => {
         member.remove()
@@ -271,7 +280,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
   // Every render: update() compares and only touches what changed
   useIsomorphicLayoutEffect(() => {
     glassRef.current?.update(options)
-    memberRef.current?.update({ outset, px, py, radius })
+    memberRef.current?.update(memberOptions)
   })
 
   const rootProps = {

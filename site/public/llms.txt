@@ -57,6 +57,7 @@ root (`absolute`, `fixed`) works; the glass only makes a static root `position: 
 | `tone` | `'light'` \| `'dark'` | – | – | Shade plus matching text color, at least 4.5:1 over any backdrop. `dark` = white text. `tint` replaces the shade, `style.color` the text color |
 | `pressable` | boolean | `false` | – | Swells under a press (pointer, Space, Enter), with a small lens under the finger; no overshoot with `prefers-reduced-motion` |
 | `ripple` | boolean | `false` | – | A ripple runs through the glass from every tap; off with `prefers-reduced-motion` |
+| `elastic` | boolean \| number | `false` | – | Stretches like a drop while the glass moves, whatever moves it. A number scales it. Off with `prefers-reduced-motion` |
 | `px` / `py` | number | – | – | Deprecated, use `outset={{ x, y }}` |
 
 `<Vaso>` forwards `ref` to its root element.
@@ -76,7 +77,8 @@ import { Vaso, VasoGroup } from 'vaso'
 ```
 
 Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`,
-`overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset` and `radius`.
+`overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset`, `radius`
+and `elastic`; everything else belongs on the group.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
 
 Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`, `Tone`, `Variant`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `toneStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`, `Tone`, `Variant`.
@@ -105,6 +107,8 @@ Lens over an image (no children, explicit size, positioned over the content):
 Concave lens: `<Vaso width={60} height={60} radius={30} depth={-4} dispersion={1.5} />`
 
 Frosted panel with readable text: `<Vaso variant="panel" tone="dark" radius={20}>…</Vaso>`
+
+Moving glass (a tab pill, a draggable lens): `<Vaso elastic style={{ transform, transition: 'transform 0.4s' }} />`
 
 Press and ripple: `<Vaso pressable ripple radius={44} depth={1.4} blur={1.2}>…</Vaso>`
 
@@ -141,6 +145,7 @@ Options match the props, minus `component`, `asChild` and `children`; `tone` onl
 - Each dispersion band is a full displacement pass (up to 9 in Chromium). For large glass, or many glass elements at once, use `dispersion={false}` or a low value.
 - Large `blur` on large glass is the next biggest cost.
 - Prefer a few glass elements over dozens; each one is its own compositing layer.
+- `elastic` glass reads its position every frame while it's on screen. Use it on the pieces that move.
 - Many glass pieces that sit together? Put them in one `<VasoGroup>`: it draws one glass for all of them, and only
   redraws its map when a member actually moves or resizes.
 - Move glass with CSS transforms rather than changing its size: transforms don't redraw anything.
