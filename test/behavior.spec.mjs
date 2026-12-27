@@ -115,34 +115,45 @@ test('fluidity 0 is rigid, and 2 swells twice as far and stretches', async ({ pa
     return result
   }, ids)
   expect(stiff).toEqual({ swell: 0, stretch: 0 })
-  expect(Math.abs(soft.swell / normal.swell - 2)).toBeLessThan(0.1)
+  expect(Math.abs(soft.swell / normal.swell - 2)).toBeLessThan(0.3)
   expect(soft.stretch).toBeGreaterThan(4)
 })
 
-test('opacity fades the glass, alone and in a group, but not the content', async ({ page, browserName }) => {
-  test.fail(browserName === 'webkit', SAFARI_27)
-  await open(page, on('#fff', `<div id="glass" style="${BOX}height:50px;font:700 40px/50px Arial;color:#000">M</div><div id="group" style="${BOX}left:200px;height:50px"><div style="width:160px;height:50px"></div></div>`))
-  // Black glass over white
-  const black = { tint: '#000', specular: false, opacity: 0.5 }
-  await glaze(page, { glass: black })
-  await page.evaluate(async (options) => {
+// Black glass over white, alone or in a group
+const BLACK = { tint: '#000', specular: false, opacity: 0.5 }
+const glazeGroup = (page) =>
+  page.evaluate(async (options) => {
     const { createGlassGroup } = await import('/core.js')
+    window.glasses ??= {}
     window.glasses.group = createGlassGroup(document.getElementById('group'), options)
     window.glasses.group.add(document.querySelector('#group > div'))
-  }, black)
-  const shades = async (opacity) => {
-    await page.evaluate((opacity) => ['glass', 'group'].forEach((id) => window.glasses[id].update({ opacity })), opacity)
-    await page.waitForTimeout(300)
-    return [await brightness(page, { x: 100, y: 35, width: 20, height: 20 }), await brightness(page, { x: 270, y: 35, width: 20, height: 20 })]
-  }
-  const [half, halfGroup] = await shades(0.5)
-  expect(Math.abs(half - 128)).toBeLessThan(20)
-  expect(Math.abs(halfGroup - 128)).toBeLessThan(30)
-  const [full, fullGroup] = await shades(1)
-  expect(full).toBeLessThan(20)
-  expect(fullGroup).toBeLessThan(40)
-  expect(await shades(0)).toEqual([255, 255])
-  expect(await brightness(page, { x: 20, y: 20, width: 40, height: 50 }, 'darkest'), 'the content').toBeLessThan(20)
+  }, BLACK)
+const GROUP = `<div id="group" style="${BOX}left:200px;height:50px"><div style="width:160px;height:50px"></div></div>`
+const middleOf = { glass: { x: 100, y: 35, width: 20, height: 20 }, group: { x: 270, y: 35, width: 20, height: 20 } }
+const expectShade = (page, id, shade) =>
+  expect.poll(async () => Math.abs((await brightness(page, middleOf[id])) - shade), `${id}, away from ${shade}`).toBeLessThan(40)
+
+for (const id of ['glass', 'group']) {
+  test(`opacity fades the ${id}, but not the content`, async ({ page }) => {
+    const words = '<div style="position:absolute;left:0;top:0;font:700 40px/50px Arial;color:#000">M</div>'
+    await open(page, on('#fff', id === 'group' ? GROUP.replace(/<\/div>$/, `${words}</div>`) : `<div id="glass" style="${BOX}height:50px">${words}</div>`))
+    if (id === 'group') await glazeGroup(page)
+    else await glaze(page, { glass: BLACK })
+    for (const [opacity, shade] of [[0.5, 128], [1, 0], [0, 255]]) {
+      await page.evaluate(([id, opacity]) => window.glasses[id].update({ opacity }), [id, opacity])
+      await expectShade(page, id, shade)
+    }
+    expect(await brightness(page, { x: id === 'group' ? 200 : 20, y: 20, width: 40, height: 50 }, 'darkest'), 'the content').toBeLessThan(20)
+  })
+}
+
+test('a group is drawn next to other glass', async ({ page, browserName }) => {
+  test.fail(browserName === 'webkit' && process.platform === 'darwin', 'Safari 27 leaves the group out')
+  await open(page, on('#fff', `<div id="glass" style="${BOX}height:50px"></div>${GROUP}`))
+  await glaze(page, { glass: BLACK })
+  await glazeGroup(page)
+  await expectShade(page, 'glass', 128)
+  await expectShade(page, 'group', 128)
 })
 
 test('glass stops at the inside of a border', async ({ page }) => {

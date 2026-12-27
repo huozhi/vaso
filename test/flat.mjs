@@ -88,6 +88,8 @@ async function compare(page, html, { scroll, inner, later, before, run, arg } = 
   if (before) await page.evaluate(before)
   if (scroll) await page.evaluate((top) => scrollTo(0, top), scroll)
   if (inner) await scrollInner(page, inner)
+  // The first photo can change how wide WebKit on Linux makes bold words
+  await page.screenshot()
   const untouched = await page.evaluate(readPage)
   await addGlass(page)
   const glazed = await page.evaluate(readPage)
