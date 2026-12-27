@@ -80,8 +80,8 @@ export function Inspector() {
 <Vaso radius={${radius}}
   style={{ width: ${width}, height: ${height} }}
   light={${light}} specular={${intensity / 100}}
-  depth={${depth}} dispersion={${dispersion}}
-  blur={${blur}}
+  refraction={${depth}} dispersion={${dispersion}}
+  frost={${blur}}
 />`
 
   useEffect(() => {

@@ -147,8 +147,8 @@ export function FloatingGlass({
             width={glass.width}
             height={glass.height}
             radius={glass.height / 2}
-            depth={1.4}
-            blur={settings.blur * 0.4}
+            refraction={1.4}
+            frost={settings.blur * 0.4}
             dispersion={settings.dispersion + 0.4}
           />
         </span>

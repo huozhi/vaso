@@ -29,8 +29,8 @@ export function GlassButton({ frost = 0, className, children, ...props }: GlassB
     <Vaso
       component="span"
       radius={999}
-      depth={0.6 + press * 1.6 + tuning.depth}
-      blur={Math.max(0, 0.3 + frost * 5.7 + tuning.blur)}
+      refraction={0.6 + press * 1.6 + tuning.depth}
+      frost={Math.max(0, 0.3 + frost * 5.7 + tuning.blur)}
       dispersion={settings.dispersion + press * 0.6}
       specular={0.6 + press * 0.3}
       className="inline-flex"

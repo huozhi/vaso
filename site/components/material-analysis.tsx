@@ -15,13 +15,13 @@ export function MaterialAnalysis({ material, isShared, onCopy, copied }: {
         <dt>Light</dt>
         <dd>{light}° clockwise from the top, at {intensity}% highlight intensity.</dd>
         <dt>Refraction</dt>
-        <dd><code>depth={depth}</code> · {depth < 0 ? 'Concave bend' : depth === 0 ? 'No bend' : 'Convex bend'} at the rim.</dd>
+        <dd><code>refraction={depth}</code> · {depth < 0 ? 'Concave bend' : depth === 0 ? 'No bend' : 'Convex bend'} at the rim.</dd>
         <dt>Dispersion</dt>
         <dd><code>dispersion={dispersion}</code> · {dispersion ? 'Color separation at the rim.' : 'No color separation.'}</dd>
         <dt>Frost</dt>
-        <dd><code>blur={blur}</code> · {blur ? `${blur} px of backdrop blur.` : 'No backdrop blur.'}</dd>
+        <dd><code>frost={blur}</code> · {blur ? `${blur} px of backdrop blur.` : 'No backdrop blur.'}</dd>
       </dl>
-      <p>Figma controls edge width with Depth and light spread with Splay. Vaso uses <code>depth</code> for refraction strength. To compare the two, use the same backdrop, layer size and corner radius, then compare at 100% zoom.</p>
+      <p>Figma controls edge width with Depth and light spread with Splay. Vaso has neither yet: its rim is always 60% of half the shorter side. To compare the two, use the same backdrop, layer size and corner radius, then compare at 100% zoom.</p>
       <button type="button" className="analysis-copy" onClick={onCopy}>{copied ? 'Copied' : 'Copy review prompt'}</button>
     </details>
   )

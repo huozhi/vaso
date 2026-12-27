@@ -92,8 +92,8 @@ export function VasoTitle() {
         component="span"
         radius={settings.radius * 4}
         // Lift the glass a little while it's being held
-        depth={Math.max(2.4, settings.depth * 3) + (isDragging ? 0.6 : 0)}
-        blur={settings.blur}
+        refraction={Math.max(2.4, settings.depth * 3) + (isDragging ? 0.6 : 0)}
+        frost={settings.blur}
         dispersion={settings.dispersion * 1.2}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

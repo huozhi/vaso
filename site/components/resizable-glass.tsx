@@ -40,9 +40,9 @@ export function ResizableGlass() {
           <Vaso
             width={vasoWidth}
             height={vasoHeight}
-            depth={0.6 + tuning.depth}
+            refraction={0.6 + tuning.depth}
             // Frostier and more colorful than the global settings, while still following the panel
-            blur={settings.blur + 0.5}
+            frost={settings.blur + 0.5}
             dispersion={settings.dispersion + 0.5}
             className="vaso-slider transition-all rounded-full shadow-gray-50/30 duration-20 ease-out"
           >

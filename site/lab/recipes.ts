@@ -10,7 +10,7 @@ export const RECIPES = {
     code: `import { Vaso, VasoGroup } from 'vaso'
 
 // One glass per match; the group merges the ones that touch
-<VasoGroup smooth={14} depth={0.9} style={{ position: 'absolute', inset: 0 }}>
+<VasoGroup smooth={14} refraction={0.9} style={{ position: 'absolute', inset: 0 }}>
   {matches.map((m) => (
     <Vaso
       key={m.key}
@@ -27,7 +27,7 @@ export const RECIPES = {
 </VasoGroup>
 
 // The bar: animate the two widths in CSS, the neck between them is free
-<VasoGroup smooth={34} depth={1.2} light="pointer">
+<VasoGroup smooth={34} refraction={1.2} light="pointer">
   <Vaso className="toolbar" style={{ position: 'absolute' }} />
   <Vaso className="search" style={{ position: 'absolute' }} />
 </VasoGroup>`,
@@ -38,7 +38,7 @@ export const RECIPES = {
     code: `import { Vaso } from 'vaso'
 
 <div style={{ transform: \`translate(\${dx}px, \${dy}px)\` }}>
-  <Vaso pressable ripple light="pointer" radius={44} depth={1.4} blur={1.2}>
+  <Vaso pressable ripple light="pointer" radius={44} refraction={1.4} frost={1.2}>
     <Player />
   </Vaso>
 </div>`,
@@ -48,7 +48,7 @@ export const RECIPES = {
     filename: 'merge.tsx',
     code: `import { Vaso, VasoGroup } from 'vaso'
 
-<VasoGroup smooth={36} depth={1.2} specular={1} dispersion={false} blur={0}
+<VasoGroup smooth={36} refraction={1.2} specular={1} dispersion={false} frost={0}
   style={{ display: 'flex', alignItems: 'center' }}>
   <Vaso radius={999} style={{ width: 112, height: 112 }} />
   <Vaso radius={999} style={{ width: 80, height: 80, marginLeft: ${gap} }} />
@@ -63,8 +63,8 @@ export const RECIPES = {
   width={pill.width + stretch}
   height={52 - Math.min(6, stretch * 0.2)}
   radius={26}
-  depth={1.4 + stretch * 0.04}
-  blur={0.1}
+  refraction={1.4 + stretch * 0.04}
+  frost={0.1}
   style={{ position: 'absolute', left: pillX,
     top: -7 + Math.min(3, stretch * 0.1), pointerEvents: 'none' }}
 />`,
@@ -80,7 +80,7 @@ const sizes = { S: 4, M: 10, L: 16, XL: 24 }
   width: 16, font: 'bold 48px/1 Arial', textAlign: 'center' }}>
   <span style={{ position: 'relative', zIndex: 1 }}>i</span>
   <Vaso component="span" outset={sizes.M}
-    radius={12} depth={1.6}
+    radius={12} refraction={1.6}
     style={{ position: 'absolute', inset: 0 }}
   />
 </span>`,

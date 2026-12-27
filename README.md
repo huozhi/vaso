@@ -42,7 +42,7 @@ function App() {
 
 | Prop | Type | Default | Range | Description |
 |------|------|---------|-------|-------------|
-| `variant` | `'clear' \| 'frosted' \| 'lens'` | - | - | A starting point for `depth`, `blur`, `dispersion` and `specular`, named by how the glass looks. `clear` suits buttons and toolbars, `frosted` cards and dialogs, `lens` magnifiers. Any of those props wins over it |
+| `variant` | `'clear' \| 'frosted' \| 'lens'` | - | - | A starting point for `refraction`, `frost`, `dispersion` and `specular`, named by how the glass looks. `clear` suits buttons and toolbars, `frosted` cards and dialogs, `lens` magnifiers. Any of those props wins over it |
 | `children` | `React.ReactNode` | - | - | Content rendered on top of the glass, always sharp. Without children, set `width` and `height` to size the glass |
 | `component` | `string \| React.ComponentType` | `'div'` | - | The element or component to render as the glass root, e.g. `'span'` for inline glass |
 | `asChild` | `boolean` | `false` | - | Turn the only child into the glass instead of wrapping it in another element |
@@ -51,9 +51,9 @@ function App() {
 | `outset` | `number \| { x, y, top, right, bottom, left }` | `0` | - | Extends the glass beyond the element without affecting layout. A number applies to every side; sides take precedence over axes |
 | `px` / `py` | `number` | `0` | - | **Deprecated**, use `outset={{ x, y }}` |
 | `radius` | `number` | inherited | `0-∞` | Border radius of the glass. Defaults to the element's computed `border-radius`, so classes like `rounded-full` just work |
-| `depth` | `number` | `0` | `-5.0 to 5.0` | Refraction strength at the bezel (negative values create a concave, compressing glass) |
-| `blur` | `number` | `0.1` | `0-10` | Backdrop blur in pixels |
-| `dispersion` | `number \| false` | `0.5` | `0-3.0` | Spectral (rainbow) dispersion along the refracting edge, like Figma's glass. Scales with the glass size and fades out as `depth` approaches 0 |
+| `refraction` | `number` | `0` | `-5.0 to 5.0` | How strongly the backdrop bends at the rim (negative values create a concave, compressing glass) |
+| `frost` | `number` | `0.1` | `0-10` | Backdrop blur in pixels |
+| `dispersion` | `number \| false` | `0.5` | `0-3.0` | Spectral (rainbow) dispersion along the refracting edge, like Figma's glass. Scales with the glass size and fades out as `refraction` approaches 0 |
 | `specular` | `number \| false` | `0.5` | `0-1.0` | Intensity of the specular rim highlight |
 | `light` | `number \| 'pointer'` | top left | `0-360` | Where the light comes from: an angle in degrees (0 above, 90 right), or `'pointer'` to follow the cursor |
 | `tint` | `string` | - | - | A color laid over the glass. Any CSS color, variables included, usually with some transparency |
@@ -64,6 +64,19 @@ function App() {
 | `elastic` | `boolean \| number` | `false` | - | Stretch like a drop while the glass moves, whatever moves it. A number scales the effect. Off with reduced motion |
 
 `<Vaso>` forwards `ref` to its root element.
+
+#### Names from Figma
+
+Since 1.2, two settings go by the names of Figma's glass effect. The old names still work, with the same values, and log
+a reminder in development. They'll be removed in 2.0, where `depth` comes back as the width of the curved rim, as in Figma.
+
+| Before 1.2 | Now | In Figma |
+|------|------|------|
+| `depth` | `refraction` | Refraction |
+| `blur` | `frost` | Frost |
+
+Coming from Figma, light intensity is `specular` and light angle is `light`. Only the names match so far, not the scales:
+Figma's refraction and dispersion go from 0 to 1.
 
 With `prefers-reduced-transparency`, glass that carries content stops refracting and frosts over. Glass without content
 of its own, like a lens, stays clear.
@@ -77,10 +90,10 @@ group follows them every frame.
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `smooth` | `number` | `24` | Width of the liquid neck between members, in px. `0` joins them without blending |
-| `variant`, `depth`, `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`, `opacity` | | | As on `<Vaso>`, for the whole group (`depth` defaults to `1`) |
+| `variant`, `refraction`, `frost`, `dispersion`, `specular`, `light`, `tint`, `tone`, `opacity` | | | As on `<Vaso>`, for the whole group (`refraction` defaults to `1`) |
 | `overflow` | `number` | `64` | How far past the group's box members may reach and still be glass |
 
-Members keep their own `outset`, `radius`, `pressable`, `ripple` and `elastic`; a ripple runs on into the members it has merged with. The group's props decide how the glass looks, so the other glass props (`depth`, `blur`, `tint`, ...) belong on the group; setting them on a member logs a warning in development. In Safari and Firefox the
+Members keep their own `outset`, `radius`, `pressable`, `ripple` and `elastic`; a ripple runs on into the members it has merged with. The group's props decide how the glass looks, so the other glass props (`refraction`, `frost`, `tint`, ...) belong on the group; setting them on a member logs a warning in development. In Safari and Firefox the
 group refracts a copy of the backdrop, like a single `<Vaso>` does there.
 
 ### Browser Support
@@ -104,13 +117,13 @@ is a thin wrapper around it, so both behave the same, including the Safari and F
 ```js
 import { createGlass } from 'vaso/core'
 
-const glass = createGlass(document.querySelector('.toolbar'), { depth: 1.2, blur: 0.5, outset: 4 })
+const glass = createGlass(document.querySelector('.toolbar'), { refraction: 1.2, frost: 0.5, outset: 4 })
 
-glass.update({ depth: 2 }) // merges into the current options; cheap enough for every animation frame
+glass.update({ refraction: 2 }) // merges into the current options; cheap enough for every animation frame
 glass.destroy() // removes everything the glass added
 
 // Merging glass: one group, any number of members
-const group = createGlassGroup(document.querySelector('.bar'), { smooth: 32, depth: 1.2 })
+const group = createGlassGroup(document.querySelector('.bar'), { smooth: 32, refraction: 1.2 })
 const member = group.add(document.querySelector('.search-button'))
 member.remove()
 ```
@@ -126,7 +139,7 @@ the glass.
 The glass sizes itself to its children. `outset` lets it reach past them without moving anything.
 
 ```tsx
-<Vaso radius={24} depth={1.2} blur={0.5} dispersion={0.6} outset={{ x: 8, y: 4 }}>
+<Vaso radius={24} refraction={1.2} frost={0.5} dispersion={0.6} outset={{ x: 8, y: 4 }}>
   <button>Share</button>
 </Vaso>
 ```
@@ -153,7 +166,7 @@ Without children, give the glass a size and place it over whatever it should ref
     width={120}
     height={120}
     radius={60}
-    depth={2.5}
+    refraction={2.5}
     style={{ position: 'absolute', left: 40, top: 40 }}
   />
 </div>
@@ -161,10 +174,10 @@ Without children, give the glass a size and place it over whatever it should ref
 
 ### Concave lens
 
-A negative `depth` compresses what's behind the glass instead of magnifying it.
+A negative `refraction` compresses what's behind the glass instead of magnifying it.
 
 ```tsx
-<Vaso width={60} height={60} radius={30} depth={-4} dispersion={1.5} />
+<Vaso width={60} height={60} radius={30} refraction={-4} dispersion={1.5} />
 ```
 
 ### Radius from CSS
@@ -172,7 +185,7 @@ A negative `depth` compresses what's behind the glass instead of magnifying it.
 Leave out `radius` and the glass follows the element's own `border-radius`.
 
 ```tsx
-<Vaso className="rounded-full" depth={1.4} outset={4}>
+<Vaso className="rounded-full" refraction={1.4} outset={4}>
   <span>Dark</span>
 </Vaso>
 ```
@@ -182,7 +195,7 @@ Leave out `radius` and the glass follows the element's own `border-radius`.
 Members that touch melt into one shape. Here a button sits beside a bar; widen it in CSS and it flows out of it.
 
 ```tsx
-<VasoGroup smooth={32} depth={1.2}>
+<VasoGroup smooth={32} refraction={1.2}>
   <Vaso className="toolbar">…</Vaso>
   <Vaso className="search-button">…</Vaso>
 </VasoGroup>
@@ -191,14 +204,14 @@ Members that touch melt into one shape. Here a button sits beside a bar; widen i
 ### Press and ripple
 
 ```tsx
-<Vaso pressable ripple light="pointer" radius={44} depth={1.4} blur={1.2}>
+<Vaso pressable ripple light="pointer" radius={44} refraction={1.4} frost={1.2}>
   <Player />
 </Vaso>
 ```
 
 ### Frosted panel
 
-A high `blur` with a bright rim reads as frosted glass. `tone` keeps the text readable whatever is behind it.
+A high `frost` with a bright rim reads as frosted glass. `tone` keeps the text readable whatever is behind it.
 
 ```tsx
 <Vaso variant="frosted" tone="dark" radius={20}>

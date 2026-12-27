@@ -84,7 +84,7 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
   /** Content on top of the glass */
   children?: React.ReactNode
 
-  /** A starting point for `depth`, `blur`, `dispersion` and `specular`: `clear` for buttons and toolbars, `frosted`
+  /** A starting point for `refraction`, `frost`, `dispersion` and `specular`: `clear` for buttons and toolbars, `frosted`
    * for cards, menus and dialogs, `lens` for magnifiers. Any of those props wins over the variant's
    */
   variant?: Variant
@@ -133,17 +133,17 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    */
   radius?: number
 
-  /** Depth factor for the refraction. Negative values create a concave (compressing) glass
+  /** How strongly the backdrop bends at the rim. Negative values create a concave (compressing) glass
    * @default 0
    * @range -5.0 to 5.0
    */
-  depth?: number
+  refraction?: number
 
-  /** Blur amount applied to the backdrop filter in pixels
+  /** Backdrop blur in pixels
    * @default 0.1
    * @range 0-10
    */
-  blur?: number
+  frost?: number
 
   /** Spectral dispersion along the refracting edge, splitting light into a rainbow like a prism
    * @default 0.5
@@ -162,6 +162,12 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    */
   light?: Light
 
+  /** @deprecated Use `refraction`. In 2.0 `depth` will be the width of the curved rim, as in Figma */
+  depth?: number
+
+  /** @deprecated Use `frost` */
+  blur?: number
+
   /** Swell under a press, with a small lens forming under the finger. Settles without overshoot when the visitor prefers reduced motion */
   pressable?: boolean
 
@@ -176,7 +182,7 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
-const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone', 'opacity'] as const
+const GROUP_OWNED = ['variant', 'width', 'height', 'refraction', 'frost', 'dispersion', 'specular', 'light', 'depth', 'blur', 'tint', 'tone', 'opacity'] as const
 const UNSUPPORTED_IN_GROUP: readonly string[] = ['width', 'height']
 const warned = new Set<string>()
 function warnGroupOwned(props: VasoProps) {
@@ -206,6 +212,8 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     px,
     py,
     radius,
+    refraction,
+    frost,
     depth,
     blur,
     dispersion,
@@ -234,6 +242,8 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     px,
     py,
     radius,
+    refraction,
+    frost,
     depth,
     blur,
     dispersion,
@@ -329,6 +339,8 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
   children,
   smooth,
   variant,
+  refraction,
+  frost,
   depth,
   blur,
   dispersion,
@@ -343,7 +355,7 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
 }, ref) {
   const rootRef = useRef<HTMLElement>(null)
   const [group, setGroup] = useState<GlassGroup | null>(null)
-  const options: GlassGroupOptions = { smooth, variant, depth, blur, dispersion, specular, light, tint, tone, opacity, overflow }
+  const options: GlassGroupOptions = { smooth, variant, refraction, frost, depth, blur, dispersion, specular, light, tint, tone, opacity, overflow }
 
   useIsomorphicLayoutEffect(() => {
     const created = createGlassGroup(rootRef.current!, options)

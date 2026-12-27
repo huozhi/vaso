@@ -251,7 +251,7 @@ export function AdaptiveInk() {
                 <figure key={`${copy}-${i}`} style={{ height: PHOTO_H }}>
                   <img src={item.src} alt="" crossOrigin="anonymous" draggable={false} />
                   {item.notification && (
-                    <Vaso className="lab-notification" radius={18} depth={1.2} blur={3} dispersion={false}
+                    <Vaso className="lab-notification" radius={18} refraction={1.2} frost={3} dispersion={false}
                       style={{ position: 'absolute', top: 96, left: 18, right: 32 }}>
                       <span>{item.notification}</span>
                     </Vaso>
@@ -295,7 +295,7 @@ export function AdaptiveInk() {
         </GlassLayer>
         {/* The scroll bar is a plain <Vaso>: the thumb refracts the feed and flips its tint like the bars */}
         <div ref={thumbRef} className="lab-thumb" data-ink="dark" onPointerDown={grabThumb}>
-          <Vaso radius={10} depth={1.6} blur={0.2} dispersion={0.4} specular={0.9}>
+          <Vaso radius={10} refraction={1.6} frost={0.2} dispersion={0.4} specular={0.9}>
             <div className="lab-thumb-fill" style={{ width: THUMB_W, height: THUMB_H }} />
           </Vaso>
         </div>

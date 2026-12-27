@@ -141,7 +141,7 @@ export function DesignCanvas({ material: m, begin, change, resize, mode, setMode
             }}>
             {mode === 'Vaso'
               ? <Vaso style={{ width, height }} radius={radius} light={m.light} specular={m.intensity / 100}
-                  depth={m.depth} dispersion={m.dispersion} blur={m.blur} />
+                  refraction={m.depth} dispersion={m.dispersion} frost={m.blur} />
               : <div className="css-blur" style={{ borderRadius: radius, backdropFilter: 'blur(' + m.blur + 'px)' }} />}
             {label && <span className="sample-text" style={{ color: hint.light ? 'white' : 'black', fontSize: clamp(width / label.length * 1.4, 8, 16) }}>{label}</span>}
             <span className="resize-grip" title="Drag to resize" />

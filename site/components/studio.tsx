@@ -83,7 +83,7 @@ export function Scene({ children }: { children: React.ReactNode }) {
     <div className="scene">
       <img className="landscape" src="/hero.jpg" fetchPriority="high" alt="" draggable={false} />
       <div className="word" aria-hidden>vaso</div>
-      <VasoGroup ref={group} className="lenses" aria-hidden smooth={42} depth={0.75} specular={1} dispersion={false} blur={0} overflow={0}>
+      <VasoGroup ref={group} className="lenses" aria-hidden smooth={42} refraction={0.75} specular={1} dispersion={false} frost={0} overflow={0}>
         <Vaso style={{ position: 'absolute' }} className="lens" radius={999} />
         <Vaso style={{ position: 'absolute' }} className="lens" radius={999} />
       </VasoGroup>
@@ -96,7 +96,7 @@ export function MergeGlass({ gap, setGap }: { gap: number; setGap: (gap: number)
   return (
     <div className="merge-demo">
       <div className="merge-pattern" aria-hidden />
-      <VasoGroup smooth={36} depth={1.2} specular={1} dispersion={false} blur={0}
+      <VasoGroup smooth={36} refraction={1.2} specular={1} dispersion={false} frost={0}
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 166 }}>
         <Vaso radius={999} style={{ width: 112, height: 112 }} />
         <Vaso radius={999} style={{ width: 80, height: 80, marginLeft: gap }} />
