@@ -146,6 +146,54 @@ for (const id of ['glass', 'group']) {
   })
 }
 
+// How different the group looks with other members, in % of a part of the screen. Each member is [x, y, size]
+async function groupDifference(page, first, second, clip, options) {
+  await open(page, `<style>body{margin:0;background:repeating-linear-gradient(90deg,#036 0 12px,#8cf 12px 24px)}</style><div id="group" style="position:absolute;inset:0"></div>`)
+  const pictures = []
+  for (const members of [first, second]) {
+    await page.evaluate(async ([members, options]) => {
+      const { createGlassGroup } = await import('/core.js')
+      const element = document.getElementById('group')
+      window.glasses ??= {}
+      window.glasses.group?.destroy()
+      element.replaceChildren()
+      const group = (window.glasses.group = createGlassGroup(element, options))
+      for (const [x, y, size] of members) {
+        const member = document.createElement('div')
+        member.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${size}px;height:${size}px;border-radius:50%`
+        element.append(member)
+        group.add(member)
+      }
+    }, [members, options])
+    await page.waitForTimeout(450)
+    pictures.push((await page.screenshot()).toString('base64'))
+  }
+  return page.evaluate(async ([pictures, { x, y, width, height }]) => {
+    const [a, b] = await Promise.all(pictures.map(async (png) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      return context.getImageData(x, y, width, height).data
+    }))
+    let wrong = 0
+    for (let i = 0; i < a.length; i += 4) if (Math.max(...[0, 1, 2].map((c) => Math.abs(a[i + c] - b[i + c]))) > 24) wrong++
+    return (wrong / (width * height)) * 100
+  }, [pictures, clip])
+}
+
+test('a small member leaves a big one as thick as it is', async ({ page }) => {
+  const big = [60, 60, 200]
+  expect(await groupDifference(page, [big], [big, [500, 60, 36]], { x: 40, y: 40, width: 240, height: 240 }), '% that changes').toBeLessThan(1)
+})
+
+test('members on top of each other are as big as one', async ({ page }) => {
+  const one = [100, 100, 160]
+  expect(await groupDifference(page, [one], [one, one, one, one], { x: 40, y: 40, width: 280, height: 280 }, { smooth: 80 }), '% that changes').toBeLessThan(1)
+})
+
 test('a group is drawn next to other glass', async ({ page }) => {
   await open(page, on('#fff', `<div id="glass" style="${BOX}height:50px"></div>${GROUP}`))
   await glaze(page, { glass: BLACK })

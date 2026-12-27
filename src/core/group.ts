@@ -7,7 +7,7 @@
 // (see backdrop-copy.ts): the copy fills the group's layer and the same filter cuts it to the members' shape.
 
 import { attachBackdropCopy, GLASS_LAYER_ATTRIBUTE } from './backdrop-copy'
-import { Field, type RoundRect } from './field'
+import { bezelOf, Field, type RoundRect } from './field'
 import {
   createCopyLayer,
   createFilter,
@@ -24,7 +24,7 @@ import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
 import { fadeStyle, type FigmaNames, parseColor, resolveLook, tintOf, type Tone, type Variant } from './look'
-import { BEZEL_RATIO, cornerRadius, type MapEffect, type Outset, REFRACTION, resolveOutset } from './optics'
+import { cornerRadius, type MapEffect, type Outset, REFRACTION, resolveOutset } from './optics'
 import { carriesContent, prefersReducedTransparency, REDUCED_TRANSPARENCY_BLUR } from './preferences'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, fluidityOf, pressLens, PRESS_SWELL, type Touch } from './touch'
@@ -198,6 +198,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   let region = ''
   let rects: RoundRect[] = []
   let shaded: { x: number; y: number; width: number; height: number } | null = null
+  // The widest of the members'
   let bezel = 0
   let visible = true
   let raf = 0
@@ -303,7 +304,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       bezel,
       depth,
       dispersion: frosted ? false : current.dispersion ?? 0.5,
-      shorterSide: rects.length ? Math.min(...rects.map((r) => Math.min(r.width, r.height))) : 0,
+      shorterSide: Math.max(0, ...rects.map((r) => Math.min(r.width, r.height))),
       copy: copyMode,
     })
 
@@ -420,7 +421,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
         return
       }
       shapeKey = nextShape
-      bezel = rects.length ? Math.max(1, Math.min(...rects.map((r) => (Math.min(r.width, r.height) / 2) * BEZEL_RATIO))) : 1
+      bezel = Math.max(1, ...rects.map(bezelOf))
       field.sample(rects, current.smooth ?? 24)
 
       // Only the area around the members is filtered; the rest of the layer costs nothing on the GPU
@@ -453,7 +454,17 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
       // Presses and ripples bend the glass the group draws, so a ripple runs on into the members it has merged with
       const effects: MapEffect[] = []
       for (const { touch, rect } of members.values()) {
-        if (touch.active() && rect) effects.push(touch.effect(t, pressLens(rect.width, rect.height)))
+        if (!touch.active() || !rect) continue
+        const effect = touch.effect(t, pressLens(rect.width, rect.height))
+        // As strong as the member it's on
+        const strength = bezelOf(rect) / bezel
+        const own = { x: 0, y: 0 }
+        effects.push((x, y, depth, out) => {
+          own.x = own.y = 0
+          effect(x, y, depth, own)
+          out.x += own.x * strength
+          out.y += own.y * strength
+        })
       }
       const url = field.draw(bezel, crop, effects)
       urls.push(url)
@@ -492,7 +503,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
               height: Math.max(shaded.y + shaded.height, area.y + area.height) - Math.min(shaded.y, area.y),
             }
           : { x: 0, y: 0, width: canvas.width, height: canvas.height }
-        gl.draw({ look: look(tint), light, bezel }, grid, field.scale, ratio, canvas, area, clear)
+        gl.draw({ look: look(tint), light }, grid, field.scale, ratio, canvas, area, clear)
         shaded = area
       }
     }

@@ -1,5 +1,5 @@
 // GPU shading for glass of any shape: rim light, body tint, far-side glow, sheen, thin-film color and the drop
-// shadow. It reads the coarse distance field (distance + outward normal per cell) that the displacement map pass
+// shadow. It reads the coarse distance field (distance, outward normal and bezel per cell) that the displacement map pass
 // already computed, so the CPU only ever touches the low-resolution grid.
 
 export type Look = {
@@ -24,7 +24,6 @@ export type Shading = {
   look: Look
   /** Point light in the field's pixel space */
   light: { x: number; y: number }
-  bezel: number
   time?: number
 }
 
@@ -48,7 +47,6 @@ uniform float uGlow;
 uniform float uShadow;
 uniform float uIri;
 uniform float uRimWidth;
-uniform float uBezel;
 uniform float uTime;
 uniform float uSheen;
 out vec4 outColor;
@@ -100,15 +98,16 @@ void main() {
     vec2 L = normalize(uLight - p + 1e-5);
     float facing = dot(n, L);
     float depth = max(-d, 0.0);
+    float bezel = max(F.w, 1.0);
 
     over(col, uTintColor / 255.0, uTint * coverage);
 
     // Broad sheen on the slope of the bezel that faces the light
-    float slope = exp(-depth / (uBezel * 0.45));
+    float slope = exp(-depth / (bezel * 0.45));
     over(col, vec3(1.0), uSheen * slope * max(facing, 0.0) * max(facing, 0.0) * coverage);
 
     // Light entering on the near side exits and pools on the far side of the bezel
-    float pool = uGlow * max(-facing, 0.0) * exp(-depth / (uBezel * 0.55)) * coverage;
+    float pool = uGlow * max(-facing, 0.0) * exp(-depth / (bezel * 0.55)) * coverage;
     over(col, vec3(1.0), pool);
 
     // Fresnel rim: brightest where the rim faces the light, with a fainter kick on the opposite edge
@@ -124,7 +123,7 @@ void main() {
 
     if (uIri > 0.0) {
       float phase = depth * 0.012 + (p.x + p.y) * 0.002 + uTime * 0.25;
-      over(col, film(phase), 0.16 * uIri * coverage * exp(-depth / (uBezel * 1.4)));
+      over(col, film(phase), 0.16 * uIri * coverage * exp(-depth / (bezel * 1.4)));
     }
   }
   outColor = col;
@@ -191,7 +190,7 @@ export class Highlights {
 
     for (const name of [
       'uGrid', 'uOrigin', 'uRegion', 'uMs', 'uSs', 'uH', 'uLight', 'uTint', 'uTintColor', 'uRim', 'uGlow',
-      'uShadow', 'uIri', 'uRimWidth', 'uBezel', 'uTime', 'uSheen',
+      'uShadow', 'uIri', 'uRimWidth', 'uTime', 'uSheen',
     ]) {
       this.uniforms[name] = gl.getUniformLocation(program, name)
     }
@@ -250,7 +249,6 @@ export class Highlights {
     gl.uniform1f(u.uShadow, look.shadow ?? 0.22)
     gl.uniform1f(u.uIri, look.iridescence ?? 0)
     gl.uniform1f(u.uRimWidth, look.rimWidth ?? 1.4)
-    gl.uniform1f(u.uBezel, shading.bezel)
     gl.uniform1f(u.uTime, shading.time ?? 0)
     gl.uniform1f(u.uSheen, look.sheen ?? 0.12)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
