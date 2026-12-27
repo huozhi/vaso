@@ -1,7 +1,8 @@
 # Idea: `vaso/core` — framework-agnostic glass engine
 
 Status: `createGlass` landed (#15). The `glass-features` branch adds `createGlassGroup` / `<VasoGroup>` (merging
-glass), `pressable`, `ripple` and `light`. Next: `material` presets, `shape="text"`, then `vaso/element`.
+glass), `pressable`, `ripple` and `light`. `variant`, `tint`, `tone`, `elastic` and `appear` followed. Next: `tone="auto"`
+(needs a way to know what's behind the glass), `shape="text"`, then `vaso/element`.
 
 ## Why
 

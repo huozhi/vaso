@@ -61,6 +61,7 @@ function App() {
 | `pressable` | `boolean` | `false` | - | Swell under a press or the Space and Enter keys, with a small lens forming under the finger. Settles without overshoot with reduced motion |
 | `ripple` | `boolean` | `false` | - | Send a ripple through the glass from every tap. Off with reduced motion |
 | `elastic` | `boolean \| number` | `false` | - | Stretch like a drop while the glass moves, whatever moves it. A number scales the effect. Off with reduced motion |
+| `appear` | `boolean` | `false` | - | Grow the glass in on mount, and dissolve it while it has `data-state="closed"` (Radix) or `data-closed` (Base UI). Only fades with reduced motion |
 
 `<Vaso>` forwards `ref` to its root element.
 
@@ -208,6 +209,23 @@ A high `blur` with a bright rim reads as frosted glass. `tone` keeps the text re
 
 ```tsx
 <Vaso elastic variant="control" style={{ transform: `translateX(${x}px)`, transition: 'transform 0.4s' }} />
+```
+
+### Dialogs and menus
+
+`appear` grows the glass in and out. Use it instead of fading the glass element: an `opacity` below 1 on the glass or
+an ancestor hides the page from it, so the glass goes blank until the fade ends.
+
+```tsx
+<Dialog.Content asChild>
+  <Vaso className="dialog" variant="panel" tone="light" appear>…</Vaso>
+</Dialog.Content>
+```
+
+```css
+/* Radix and Base UI remove the dialog once its own CSS animation ends; this one only keeps it around that long */
+.dialog[data-state='closed'], .dialog[data-closed] { animation: hold 0.3s }
+@keyframes hold { to { --hold: 1 } }
 ```
 
 ## Development

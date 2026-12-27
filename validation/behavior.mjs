@@ -38,6 +38,7 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="pixels" style="${box}left:380px;top:20px;border-radius:80px"></div>
   <div id="press" style="${box}left:560px;top:20px"><button>Go</button><input></div>
   <div id="elastic" style="${box}left:20px;top:220px;height:50px"></div>
+  <div id="appear" data-state="open" style="${box}left:20px;top:300px;height:50px">x</div>
   <div id="white" style="${box}left:560px;top:200px;height:50px"></div>
   <div style="position:absolute;left:740px;top:200px;width:160px;height:50px;background:#000"></div>
   <div id="black" style="${box}left:740px;top:200px;height:50px"></div>
@@ -64,6 +65,7 @@ for (const mode of args.modes) {
     make('pixels', { variant: 'lens' })
     make('press', { variant: 'control', pressable: true })
     make('elastic', { variant: 'control', elastic: true })
+    make('appear', { variant: 'panel', appear: true })
     make('white', { tone: 'dark', specular: false })
     make('black', { tone: 'light', specular: false })
   })
@@ -126,6 +128,14 @@ for (const mode of args.modes) {
   check(mode, 'elastic glass trails behind its motion', widest.width > 164 && widest.left < -3, JSON.stringify(widest))
   await page.waitForTimeout(1500)
   check(mode, 'and comes to rest at its own size', (await layer('elastic', 'width')) === '160px' && parseFloat(await layer('elastic', 'left')) === 0, await layer('elastic', 'width'))
+
+  check(mode, 'appear grows the glass in', (await layer('appear', 'opacity')) === '1', await layer('appear', 'opacity'))
+  await page.evaluate(() => (document.getElementById('appear').dataset.state = 'closed'))
+  await page.waitForTimeout(1000)
+  check(mode, 'data-state="closed" dissolves it', (await layer('appear', 'opacity')) === '0' && (await layer('appear', 'visibility')) === 'hidden')
+  await page.evaluate(() => (document.getElementById('appear').dataset.state = 'open'))
+  await page.waitForTimeout(1200)
+  check(mode, 'and opening brings it back', (await layer('appear', 'opacity')) === '1' && !(await layer('appear', 'visibility')))
 
   // WCAG contrast of the tones' text over the backdrop that's worst for them
   const luminance = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)

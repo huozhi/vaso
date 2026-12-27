@@ -26,6 +26,8 @@ import {
   resolveOutset,
   RESIZE_SETTLE_MS,
 } from './optics'
+import { prefersReducedMotion } from './preferences'
+import { stepSpring } from './spring'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 import { createTouch, pressLens, PRESS_SWELL } from './touch'
 import { type Light, lightAngle, watchPointer } from './light'
@@ -68,6 +70,9 @@ export type GlassOptions = {
   /** Stretch like a drop while the glass moves, whatever moves it. A number scales the effect, 1 being `true`. Off
    * when the visitor prefers reduced motion */
   elastic?: boolean | number
+  /** Grow the glass in when it's created, and dissolve it while the element has `data-state="closed"` or
+   * `data-closed`. Only fades when the visitor prefers reduced motion */
+  appear?: boolean
 }
 
 export type Glass = {
@@ -106,6 +111,7 @@ type Settings = {
   pressable: boolean
   ripple: boolean
   elastic: number
+  appear: boolean
 }
 
 let glassCount = 0
@@ -126,8 +132,12 @@ function settle(given: GlassOptions): Settings {
     pressable: options.pressable ?? false,
     ripple: options.ripple ?? false,
     elastic: elasticAmount(options.elastic),
+    appear: options.appear ?? false,
   }
 }
+
+/** Closed, as Radix (`data-state`) and Base UI (`data-closed`) mark the parts of a closing dialog or menu */
+const isClosed = (root: Element) => root.getAttribute('data-state') === 'closed' || root.hasAttribute('data-closed')
 
 const NO_EDGES: Edges = { top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -155,6 +165,7 @@ export function initialGlassStyle(options: GlassOptions) {
     // Left out rather than empty: React 18 reports an empty value as a server/client mismatch
     ...(s.tint ? { backgroundColor: s.tint } : undefined),
     boxShadow: createSpecularShadow(s.specular),
+    opacity: s.appear ? 0 : 1,
     // Inherit so CSS radius changes (late stylesheets, toggled classes) apply without re-measuring
     borderRadius: s.radius != null ? `${s.radius}px` : 'inherit',
     cursor: 'default',
@@ -222,6 +233,8 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   let lastFrame = 0
   // While pressed or rippling, the map is redrawn every frame with the press and ripples in it
   const touch = createTouch(root, () => settings, (x, y) => toGlass(x, y), () => animate())
+  // How much of the glass is there, 0 to 1, on its way to `target` (see `appear`)
+  const presence = { value: settings.appear ? 0 : 1, velocity: 0, target: 1 }
   const elastic = createElastic()
   // How far each side reaches past the glass at rest while it moves
   let stretch = NO_EDGES
@@ -282,21 +295,28 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   const render = () => {
     if (destroyed) return
     const { top, right, bottom, left } = sides()
-    const { depth, blur, dispersion, specular, tint } = settings
+    const { depth, dispersion, specular, tint } = settings
+    const present = Math.min(1, Math.max(0, presence.value))
+    // Glass grows in as a lens that gains strength; with reduced motion it only fades
+    const strength = prefersReducedMotion() ? 1 : presence.value
+    const blur = settings.blur * Math.max(0, strength)
     const useSvgFilter = svgSupported && !!geometry?.href
     const useCopyFilter = copyMode && !!geometry?.href
 
     const bezel = geometry ? (Math.min(geometry.width, geometry.height) / 2) * BEZEL_RATIO : 0
     // The map stores unit vectors in [-0.5, 0.5], so double the scale to reach full offset
     // A press deepens the lens as the glass swells
-    const scale = 2 * depth * bezel * REFRACTION * (1 + 0.3 * touch.value())
-    const { spread, spectrum } = dispersionBands({
+    const scale = 2 * depth * bezel * REFRACTION * (1 + 0.3 * touch.value()) * strength
+    // The bands are chosen for the glass at full strength, so growing in doesn't rebuild the filter on the way
+    const bands = dispersionBands({
       bezel,
       depth,
       dispersion,
       shorterSide: geometry ? Math.min(geometry.width, geometry.height) : Infinity,
       copy: copyMode,
     })
+    const spread = bands.spread * Math.max(0, strength)
+    const { spectrum } = bands
 
     // WebKit sizes the copy's filter by a frame around the whole copy instead of by the glass, so the filter is
     // written in fractions of that frame, which backdrop-copy.ts measures. Pixel values go in data attributes for it
@@ -316,8 +336,11 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     style.backdropFilter = backdropFilter
     style.setProperty('-webkit-backdrop-filter', backdropFilter)
     style.boxShadow = createSpecularShadow(specular, settings.light === undefined ? undefined : lightAngle(settings.light, root.getBoundingClientRect()))
-    const size = 1 + PRESS_SWELL * touch.value()
+    const size = 1 + PRESS_SWELL * touch.value() - 0.06 * (1 - strength)
     style.transform = Math.abs(size - 1) > 0.0001 ? `scale(${size})` : ''
+    style.opacity = String(present)
+    // Gone glass costs nothing
+    style.visibility = present ? '' : 'hidden'
     style.backgroundColor = useCopyFilter ? '' : tint ?? ''
     style.borderRadius = settings.radius != null ? `${settings.radius}px` : 'inherit'
 
@@ -393,7 +416,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     )
   }
 
-  // Everything that animates: presses, ripples, stretching. It stops when nothing does, except
+  // Everything that animates: presses, ripples, growing in and out, stretching. It stops when nothing does, except
   // that elastic glass has to keep watching where it is
   let visible = true
   const live = (now: number) => {
@@ -413,6 +436,17 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
       changed = true
     }
 
+    if (presence.value !== presence.target || presence.velocity) {
+      // Critically damped, and quicker out than in
+      const stiffness = presence.target ? 260 : 520
+      stepSpring(presence, presence.target, stiffness, 2 * Math.sqrt(stiffness), dt)
+      if (Math.abs(presence.target - presence.value) < 0.004 && Math.abs(presence.velocity) < 0.1) {
+        presence.value = presence.target
+        presence.velocity = 0
+      }
+      changed = true
+    }
+
     if (settings.elastic && visible) {
       elastic.step(root.getBoundingClientRect(), settings.elastic, elapsed)
       const next = elastic.moving() ? elastic.edges(root.offsetWidth, root.offsetHeight) : NO_EDGES
@@ -426,7 +460,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     }
 
     if (changed) render()
-    if (touch.active() || (settings.elastic && visible)) animate()
+    if (touch.active() || presence.value !== presence.target || (settings.elastic && visible)) animate()
     else lastFrame = 0
   }
   const animate = () => {
@@ -474,6 +508,19 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     animate()
   }
 
+  // Closing marks the root, and the glass dissolves with it
+  const stateObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => syncPresence())
+  let observingState = false
+  const syncPresence = () => {
+    if (settings.appear !== observingState) {
+      observingState = settings.appear
+      if (observingState) stateObserver?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-closed'] })
+      else stateObserver?.disconnect()
+    }
+    presence.target = settings.appear && isClosed(root) ? 0 : 1
+    if (presence.value !== presence.target) animate()
+  }
+
   // A pointer light only changes the rim, so it skips everything else
   const shade = () => {
     if (!destroyed && settings.light === 'pointer') {
@@ -487,6 +534,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   measure()
   if (!geometry) render()
   watchElastic()
+  syncPresence()
 
   return {
     id,
@@ -514,6 +562,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
         unwatch = null
       }
       watchElastic()
+      syncPresence()
       render()
     },
     destroy() {
@@ -522,6 +571,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
       unwatch?.()
       touch.destroy()
       stopWatching?.()
+      stateObserver?.disconnect()
       observer?.disconnect()
       clearTimeout(settleTimer)
       detachCopy?.()

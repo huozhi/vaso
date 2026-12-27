@@ -166,11 +166,17 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    * @default false
    */
   elastic?: boolean | number
+
+  /** Grow the glass in when it mounts, and dissolve it while it has `data-state="closed"` (set by Radix) or
+   * `data-closed` (set by Base UI). Only fades when the visitor prefers reduced motion
+   * @default false
+   */
+  appear?: boolean
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
-const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone'] as const
-const UNSUPPORTED_IN_GROUP: readonly string[] = ['width', 'height']
+const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone', 'appear'] as const
+const UNSUPPORTED_IN_GROUP: readonly string[] = ['width', 'height', 'appear']
 const warned = new Set<string>()
 function warnGroupOwned(props: VasoProps) {
   const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV
@@ -209,6 +215,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     pressable,
     ripple,
     elastic,
+    appear,
     style,
     ...htmlProps
   } = props
@@ -236,6 +243,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     pressable,
     ripple,
     elastic,
+    appear,
   }
   const memberOptions = { outset, px, py, radius, pressable, ripple, elastic }
   const child = asChild ? React.Children.only(children) : null

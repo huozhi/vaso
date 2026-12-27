@@ -58,6 +58,7 @@ root (`absolute`, `fixed`) works; the glass only makes a static root `position: 
 | `pressable` | boolean | `false` | – | Swells under a press (pointer, Space, Enter), with a small lens under the finger; no overshoot with `prefers-reduced-motion` |
 | `ripple` | boolean | `false` | – | A ripple runs through the glass from every tap; off with `prefers-reduced-motion` |
 | `elastic` | boolean \| number | `false` | – | Stretches like a drop while the glass moves, whatever moves it. A number scales it. Off with `prefers-reduced-motion` |
+| `appear` | boolean | `false` | – | Grows in on mount; dissolves while the root has `data-state="closed"` or `data-closed` |
 | `px` / `py` | number | – | – | Deprecated, use `outset={{ x, y }}` |
 
 `<Vaso>` forwards `ref` to its root element.
@@ -110,6 +111,20 @@ Frosted panel with readable text: `<Vaso variant="panel" tone="dark" radius={20}
 
 Moving glass (a tab pill, a draggable lens): `<Vaso elastic style={{ transform, transition: 'transform 0.4s' }} />`
 
+Dialog or menu, with Radix (Base UI: `render={<Vaso appear />}`):
+
+```tsx
+<Dialog.Content asChild>
+  <Vaso className="dialog" variant="panel" tone="light" appear>…</Vaso>
+</Dialog.Content>
+```
+
+```css
+/* Radix and Base UI remove the dialog once its own CSS animation ends; this one only keeps it around that long */
+.dialog[data-state='closed'], .dialog[data-closed] { animation: hold 0.3s }
+@keyframes hold { to { --hold: 1 } }
+```
+
 Press and ripple: `<Vaso pressable ripple radius={44} depth={1.4} blur={1.2}>…</Vaso>`
 
 Pointer light: `<Vaso light="pointer" depth={1.2}>…</Vaso>`
@@ -137,6 +152,7 @@ Options match the props, minus `component`, `asChild` and `children`; `tone` onl
 ## Gotchas
 
 - An ancestor with `filter`, `opacity` < 1, `mask`, `clip-path`, `mix-blend-mode` or its own `backdrop-filter` becomes the backdrop boundary in Chromium: the glass only sees content inside that ancestor.
+- For the same reason, don't fade glass in with `opacity` on it or an ancestor: it goes blank until the fade ends. Use `appear`, and fade its content.
 - `depth={0}` (the default) means no refraction. Set a `variant` or a depth to see the effect.
 - Animating the size is fine: Vaso stretches the last displacement map while the size changes and redraws once it settles.
 
