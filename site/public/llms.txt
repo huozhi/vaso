@@ -52,6 +52,8 @@ root (`absolute`, `fixed`) works; the glass only makes a static root `position: 
 | `dispersion` | number \| false | `0.5` | 0–3 | Rainbow split along the refracting edge. Fades out as depth → 0 |
 | `specular` | number \| false | `0.5` | 0–1 | Rim highlight intensity |
 | `light` | number \| `'pointer'` | top left | 0–360 | Where the light comes from: degrees (0 above, 90 right) or `'pointer'` to follow the cursor |
+| `tint` | string | – | – | CSS color laid over the glass, e.g. `rgb(0 90 255 / 0.25)`. Variables work |
+| `tone` | `'light'` \| `'dark'` | – | – | Shade plus matching text color, at least 4.5:1 over any backdrop. `dark` = white text. `tint` replaces the shade, `style.color` the text color |
 | `pressable` | boolean | `false` | – | Swells under a press (pointer, Space, Enter), with a small lens under the finger; no overshoot with `prefers-reduced-motion` |
 | `ripple` | boolean | `false` | – | A ripple runs through the glass from every tap; off with `prefers-reduced-motion` |
 | `px` / `py` | number | – | – | Deprecated, use `outset={{ x, y }}` |
@@ -72,11 +74,11 @@ import { Vaso, VasoGroup } from 'vaso'
 </VasoGroup>
 ```
 
-Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`,
+Group props: `smooth` (neck width in px, default 24), `variant`, `depth` (default 1), `blur`, `dispersion`, `specular`, `light`, `tint`, `tone`,
 `overflow` (how far members may reach past the group's box, default 64). Members keep their own `outset` and `radius`.
 Groups work in every browser; Safari and Firefox refract a backdrop copy, as a single `<Vaso>` does.
 
-Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`, `Variant`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`, `Variant`.
+Exports: `Vaso`, `VasoGroup`, and the types `VasoProps`, `VasoGroupProps`, `Outset`, `Light`, `Tone`, `Variant`. From `vaso/core`: `createGlass`, `createGlassGroup`, `initialGlassStyle`, `glassRootStyle`, `toneStyle`, `resolveOutset`, `supportsBackdropRefraction`, and the types `Glass`, `GlassOptions`, `GlassGroup`, `GlassGroupOptions`, `GroupMember`, `GroupMemberOptions`, `Outset`, `Light`, `Tone`, `Variant`.
 
 ## Recipes
 
@@ -99,7 +101,7 @@ Lens over an image (no children, explicit size, positioned over the content):
 
 Concave lens: `<Vaso width={60} height={60} radius={30} depth={-4} dispersion={1.5} />`
 
-Frosted panel: `<Vaso variant="panel" radius={20}>…</Vaso>`
+Frosted panel with readable text: `<Vaso variant="panel" tone="dark" radius={20}>…</Vaso>`
 
 Press and ripple: `<Vaso pressable ripple radius={44} depth={1.4} blur={1.2}>…</Vaso>`
 
@@ -118,7 +120,7 @@ glass.update({ depth: 2 })
 glass.destroy()
 ```
 
-Options match the props, minus `component` and `children`. `update` merges into the current options.
+Options match the props, minus `component` and `children`; `tone` only shades, `toneStyle(tone)` has the text styles. `update` merges into the current options.
 
 ## How it renders
 

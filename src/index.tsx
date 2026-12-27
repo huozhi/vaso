@@ -13,10 +13,12 @@ import {
   type GroupMember,
   type Light,
   type Outset,
+  type Tone,
+  toneStyle,
   type Variant,
 } from './core'
 
-export type { Light, Outset, Variant } from './core'
+export type { Light, Outset, Tone, Variant } from './core'
 
 // Our own ref plus the caller's, so `ref` on <Vaso> and <VasoGroup> reaches the root element
 function useMergedRef(own: React.MutableRefObject<HTMLElement | null>, forwarded: React.ForwardedRef<HTMLElement>) {
@@ -49,6 +51,14 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    * for cards, menus and dialogs, `lens` for magnifiers. Any of those props wins over the variant's
    */
   variant?: Variant
+
+  /** A color laid over the glass. Any CSS color, usually with some transparency, e.g. `rgb(0 90 255 / 0.25)` */
+  tint?: string
+
+  /** Shade the glass and set the text color to match, so text reads over any backdrop: `dark` is smoky glass with white
+   * text, `light` is milky glass with black text. `tint` replaces the shade, `style.color` the text color
+   */
+  tone?: Tone
 
   /** Explicit width of the glass element in pixels
    * @default auto-calculated from content
@@ -116,7 +126,7 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
 }
 
 // A group draws its members' glass with its own settings, so these props do nothing on a member
-const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'pressable', 'ripple'] as const
+const GROUP_OWNED = ['variant', 'width', 'height', 'depth', 'blur', 'dispersion', 'specular', 'light', 'tint', 'tone', 'pressable', 'ripple'] as const
 const warned = new Set<string>()
 function warnGroupOwned(props: VasoProps) {
   const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV
@@ -149,6 +159,8 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     dispersion,
     specular,
     light,
+    tint,
+    tone,
     pressable,
     ripple,
     style,
@@ -173,6 +185,8 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     dispersion,
     specular,
     light,
+    tint,
+    tone,
     pressable,
     ripple,
   }
@@ -222,7 +236,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     <WrapComponent
       {...htmlProps}
       data-vaso-root=""
-      style={{ ...glassRootStyle, ...style }}
+      style={{ ...glassRootStyle, ...toneStyle(tone), ...style }}
       // @ts-expect-error: dynamic ref assignment, improve this ref type later
       ref={useMergedRef(rootRef, ref)}
     >
@@ -257,13 +271,15 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
   dispersion,
   specular,
   light,
+  tint,
+  tone,
   overflow,
   style,
   ...htmlProps
 }, ref) {
   const rootRef = useRef<HTMLElement>(null)
   const [group, setGroup] = useState<GlassGroup | null>(null)
-  const options: GlassGroupOptions = { smooth, variant, depth, blur, dispersion, specular, light, overflow }
+  const options: GlassGroupOptions = { smooth, variant, depth, blur, dispersion, specular, light, tint, tone, overflow }
 
   useIsomorphicLayoutEffect(() => {
     const created = createGlassGroup(rootRef.current!, options)
@@ -282,7 +298,7 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
     <WrapComponent
       {...htmlProps}
       // No inline position: core makes the root relative only if CSS left it static, so classes still work
-      style={{ isolation: glassRootStyle.isolation, ...style }}
+      style={{ isolation: glassRootStyle.isolation, ...toneStyle(tone), ...style }}
       // @ts-expect-error: dynamic ref assignment, improve this ref type later
       ref={useMergedRef(rootRef, ref)}
     >

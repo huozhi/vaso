@@ -22,7 +22,7 @@ import {
 import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
-import { type Variant, withVariant } from './look'
+import { parseColor, tintOf, type Tone, type Variant, withVariant } from './look'
 import { BEZEL_RATIO, cornerRadius, type Outset, REFRACTION, resolveOutset } from './optics'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
 
@@ -41,6 +41,11 @@ export type GlassGroupOptions = {
   specular?: number | false
   /** Where the light comes from: an angle in degrees (0 above, 90 right) or 'pointer'. Default top left */
   light?: Light
+  /** A color laid over the glass. Any CSS color, usually with some transparency */
+  tint?: string
+  /** Shade the glass so text reads on it over any backdrop: `dark` for light text, `light` for dark text. `tint`
+   * replaces the shade */
+  tone?: Tone
   /** How far past the group's box members may reach and still be glass, in px. Default 64 */
   overflow?: number
 }
@@ -294,10 +299,19 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     return new DOMRect(origin.left + x0, origin.top + y0, x1 - x0, y1 - y0)
   }
 
-  const look = (): Look => {
+  // The tint as numbers for WebGL. The browser resolves it on the canvas, so variables, `currentColor` and theme
+  // changes work like anywhere else in CSS
+  const resolveTint = () => {
+    const tint = tintOf(current)
+    if (canvas.style.color !== (tint ?? '')) canvas.style.color = tint ?? ''
+    return canvas.style.color ? getComputedStyle(canvas).color : ''
+  }
+
+  const look = (tint: string): Look => {
+    const color = tint ? parseColor(tint) : null
     const specular = current.specular ?? 0.5
     const s = specular === false ? 0 : Math.min(Math.max(specular, 0), 1)
-    return { tint: 0.06, rim: 0.35 + s * 1.1, glow: 0.4 * s, shadow: 0.2, sheen: 0.25 * s, rimWidth: 1.4 }
+    return { tint: color ? color[3] : 0.06, tintColor: color ? [color[0], color[1], color[2]] : undefined, rim: 0.35 + s * 1.1, glow: 0.4 * s, shadow: 0.2, sheen: 0.25 * s, rimWidth: 1.4 }
   }
 
   const tick = () => {
@@ -315,7 +329,8 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
     const lx = light.x - size.width / 2
     const ly = light.y - size.height / 2
     const lightKey = `${Math.round((Math.atan2(ly, lx) * 180) / Math.PI / 2)},${Math.round(Math.log2(Math.hypot(lx, ly) + 1) * 3)}`
-    const nextShade = `${nextShape}|${lightKey}|${specular}`
+    const tint = resolveTint()
+    const nextShade = `${nextShape}|${lightKey}|${specular}|${tint}`
 
     if (nextShape !== shapeKey) {
       shapeKey = nextShape
@@ -391,7 +406,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
               height: Math.max(shaded.y + shaded.height, area.y + area.height) - Math.min(shaded.y, area.y),
             }
           : { x: 0, y: 0, width: canvas.width, height: canvas.height }
-        gl.draw({ look: look(), light, bezel }, grid, field.scale, ratio, canvas, area, clear)
+        gl.draw({ look: look(tint), light, bezel }, grid, field.scale, ratio, canvas, area, clear)
         shaded = area
       }
     }
