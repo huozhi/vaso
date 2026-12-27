@@ -32,6 +32,7 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="position:relativ
   <div id="text" style="${box}left:20px;top:20px;height:40px;font:700 24px/40px Arial;color:#000">Sharp text</div>
   <div id="percent" style="${box}left:200px;top:20px;border-radius:50%"></div>
   <div id="pixels" style="${box}left:380px;top:20px;border-radius:80px"></div>
+  <div id="press" style="${box}left:560px;top:20px"><button>Go</button><input></div>
 </div></body>`
 
 const playwright = await loadPlaywright()
@@ -53,8 +54,10 @@ for (const mode of args.modes) {
     make('text', { depth: 1, blur: 8, specular: false })
     make('percent', { depth: 2.5 })
     make('pixels', { depth: 2.5 })
+    make('press', { depth: 1.2, pressable: true })
   })
   await page.waitForTimeout(1200)
+  const layer = (id, property) => page.evaluate(([id, property]) => document.querySelector(`#${id} > [data-vaso]`).style[property], [id, property])
   // Pixels, decoded by the page itself: the darkest value in a clip, or its middle one
   const pixels = async (clip, pick) => {
     const png = (await page.screenshot({ clip })).toString('base64')
@@ -78,6 +81,19 @@ for (const mode of args.modes) {
 
   const maps = await page.evaluate(() => ['percent', 'pixels'].map((id) => document.querySelector(`#${id} feImage`)?.getAttribute('href')))
   check(mode, 'border-radius: 50% bends like a circle', !!maps[0] && maps[0] === maps[1])
+
+  await page.focus('#press input')
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(150)
+  check(mode, 'typing a space in a field presses nothing', !(await layer('press', 'transform')))
+  await page.keyboard.up('Space')
+  await page.focus('#press button')
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(250)
+  check(mode, 'Space on a button presses the glass', /scale\(1\.0[1-9]/.test(await layer('press', 'transform')), await layer('press', 'transform'))
+  await page.keyboard.up('Space')
+  await page.waitForTimeout(900)
+  check(mode, 'and lets go of it', !(await layer('press', 'transform')), await layer('press', 'transform'))
 
   const left = await page.evaluate(() => {
     for (const key of Object.keys(window)) if (key.endsWith('Glass')) window[key].destroy()

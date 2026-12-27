@@ -25,6 +25,7 @@ import {
   RESIZE_SETTLE_MS,
 } from './optics'
 import { getSvgBackdropSupport, isWebKit, WEBKIT_MIN_BLUR } from './support'
+import { createTouch, pressLens, PRESS_SWELL } from './touch'
 import { type Light, lightAngle, watchPointer } from './light'
 
 export type GlassOptions = {
@@ -111,13 +112,6 @@ function settle(options: GlassOptions): Settings {
   }
 }
 
-let reducedMotionQuery: MediaQueryList | null | undefined
-/** Whether the visitor asked for reduced motion. Read on every press, so changing the setting applies at once */
-function prefersReducedMotion() {
-  reducedMotionQuery ??= typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-reduced-motion: reduce)')
-  return !!reducedMotionQuery?.matches
-}
-
 /** What the glass needs from its root: something to position the layer by, and a stacking context that keeps the layer
  * under the root's content. Framework bindings render this on the server */
 export const GLASS_ROOT_STYLE = { position: 'relative', isolation: 'isolate' } as const
@@ -195,18 +189,16 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   let detachCopy: (() => void) | null = null
   let destroyed = false
 
-  // Press and ripples: while either is moving, the map is redrawn every frame with them in it
-  // `calm`: the visitor asked for reduced motion, so the swell settles without overshooting
-  const press = { value: 0, velocity: 0, target: 0, at: { x: 0, y: 0 }, calm: false }
-  let ripples: { x: number; y: number; t0: number }[] = []
   let liveHref: string | null = null
   // The copy's CSS filter: the SVG filter, then the frost
   let copyBlur = 0
   const copyFilter = () => `url(#${id}) blur(${copyBlur}px) saturate(${maps.saturation()})`
   // Show a map only once it has loaded, including in Chromium (see createMapLoader)
   const maps = createMapLoader(() => render())
-  let liveFrame = 0
-  let liveLast = 0
+  let frame = 0
+  let lastFrame = 0
+  // While pressed or rippling, the map is redrawn every frame with the press and ripples in it
+  const touch = createTouch(root, () => settings, (x, y) => toGlass(x, y), () => animate())
 
   const settleLater = () => {
     clearTimeout(settleTimer)
@@ -259,7 +251,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     const bezel = geometry ? (Math.min(geometry.width, geometry.height) / 2) * BEZEL_RATIO : 0
     // The map stores unit vectors in [-0.5, 0.5], so double the scale to reach full offset
     // A press deepens the lens as the glass swells
-    const scale = 2 * depth * bezel * REFRACTION * (1 + 0.3 * press.value)
+    const scale = 2 * depth * bezel * REFRACTION * (1 + 0.3 * touch.value())
     const { spread, spectrum } = dispersionBands({
       bezel,
       depth,
@@ -286,7 +278,8 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     style.backdropFilter = backdropFilter
     style.setProperty('-webkit-backdrop-filter', backdropFilter)
     style.boxShadow = createSpecularShadow(specular, settings.light === undefined ? undefined : lightAngle(settings.light, root.getBoundingClientRect()))
-    style.transform = press.value > 0.001 ? `scale(${1 + 0.035 * press.value})` : ''
+    const size = 1 + PRESS_SWELL * touch.value()
+    style.transform = Math.abs(size - 1) > 0.0001 ? `scale(${size})` : ''
     style.borderRadius = settings.radius != null ? `${settings.radius}px` : 'inherit'
 
     if (useCopyFilter && geometry) {
@@ -350,95 +343,30 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     )
   }
 
-  // How long a ripple runs, and how fast and wide its ring is
-  const RIPPLE_LIFE = 1.6
-  const RIPPLE_SPEED = 380
-  const RIPPLE_WIDTH = 20
-
   const live = (now: number) => {
-    liveFrame = 0
+    frame = 0
     if (destroyed || !geometry) return
     const t = now / 1000
-    const dt = Math.min(0.05, t - (liveLast || t))
-    liveLast = t
-    // A slightly underdamped spring, so the glass overshoots a little as it swells and settles. With reduced motion
-    // it's critically damped (2√300): the glass still answers the press, but doesn't wobble
-    press.velocity += ((press.target - press.value) * 300 - press.velocity * (press.calm ? 34.6 : 20)) * dt
-    press.value += press.velocity * dt
-    ripples = ripples.filter((r) => t - r.t0 < RIPPLE_LIFE)
-    const settled = Math.abs(press.value) < 0.002 && Math.abs(press.velocity) < 0.01 && press.target === 0
-    if (settled && !ripples.length) {
-      press.value = press.velocity = 0
-      liveHref = null
-      liveLast = 0
-      render()
-      return
-    }
+    touch.step(t, Math.min(0.05, t - (lastFrame || t)))
     const { width, height, radius } = geometry
     const bezel = (Math.min(width, height) / 2) * BEZEL_RATIO
-    const lens = Math.min(52, Math.min(width, height) * 0.35)
-    const pressed = press.value
-    liveHref = drawLiveMap(width, height, radius, bezel, (x, y, inside, out) => {
-      const edge = Math.min(1, Math.max(inside, 0) / 6)
-      for (const r of ripples) {
-        const age = t - r.t0
-        const dx = x - r.x
-        const dy = y - r.y
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1
-        const u = (dist - age * RIPPLE_SPEED) / RIPPLE_WIDTH
-        if (u < -3 || u > 3) continue
-        const wave = Math.sin(u * 2.2) * Math.exp(-u * u) * Math.exp(-age * 1.8) * 0.7 * edge
-        out.x += (dx / dist) * wave
-        out.y += (dy / dist) * wave
-      }
-      // The finger swells the glass under it into a small magnifying lens
-      if (pressed > 0.01) {
-        const dx = x - press.at.x
-        const dy = y - press.at.y
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1
-        const k = Math.exp(-(dist * dist) / (2 * lens * lens)) * Math.min(1, dist / lens) * pressed * 0.4 * edge
-        out.x -= (dx / dist) * k
-        out.y -= (dy / dist) * k
-      }
-    })
+    const active = touch.active()
+    lastFrame = active ? t : 0
+    liveHref = active ? drawLiveMap(width, height, radius, bezel, touch.effect(t, pressLens(width, height))) : null
     render()
-    liveFrame = requestAnimationFrame(live)
+    if (active) animate()
   }
   const animate = () => {
-    if (!liveFrame) liveFrame = requestAnimationFrame(live)
+    if (!frame) frame = requestAnimationFrame(live)
   }
 
-  // Pointer position in the glass's own pixels (it may be scaled by a CSS transform)
-  const toGlass = (event: PointerEvent) => {
+  // Viewport coordinates in the glass's own pixels (it may be scaled by a CSS transform)
+  const toGlass = (x: number, y: number) => {
     const box = root.getBoundingClientRect()
     const sx = box.width ? root.offsetWidth / box.width : 1
     const sy = box.height ? root.offsetHeight / box.height : 1
-    return { x: (event.clientX - box.left) * sx + settings.left, y: (event.clientY - box.top) * sy + settings.top }
+    return { x: (x - box.left) * sx + settings.left, y: (y - box.top) * sy + settings.top }
   }
-  const onDown = (event: PointerEvent) => {
-    if (!settings.pressable && !settings.ripple) return
-    const at = toGlass(event)
-    // With reduced motion, a press still swells the glass (calmly), but no ripple runs through it
-    const reduced = prefersReducedMotion()
-    if (settings.pressable) {
-      press.target = 1
-      press.at = at
-      press.calm = reduced
-    }
-    if (settings.ripple && !reduced) ripples.push({ ...at, t0: performance.now() / 1000 })
-    if (settings.pressable || ripples.length) animate()
-  }
-  const onMove = (event: PointerEvent) => {
-    if (press.target) press.at = toGlass(event)
-  }
-  const onUp = () => {
-    if (!press.target) return
-    press.target = 0
-    animate()
-  }
-  root.addEventListener('pointerdown', onDown)
-  root.addEventListener('pointermove', onMove)
-  for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) root.addEventListener(type, onUp)
 
   // A pointer light only changes the rim, so it skips everything else
   const shade = () => {
@@ -482,11 +410,9 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
     },
     destroy() {
       destroyed = true
-      cancelAnimationFrame(liveFrame)
+      cancelAnimationFrame(frame)
       unwatch?.()
-      root.removeEventListener('pointerdown', onDown)
-      root.removeEventListener('pointermove', onMove)
-      for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) root.removeEventListener(type, onUp)
+      touch.destroy()
       observer?.disconnect()
       clearTimeout(settleTimer)
       detachCopy?.()
