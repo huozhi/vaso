@@ -21,17 +21,25 @@ const scrollInner = (page, top) => page.evaluate((top) => void (document.querySe
 // What a glass must leave alone. Runs in the page, before and after
 const readPage = () => {
   const all = (window.originals ??= [...document.body.querySelectorAll('*:not(#glass)')])
-  const each = (read) => all.map((element) => (element.isConnected ? read(element) : '')).join('|')
+  const each = (read) => all.map((element, i) => `${element.localName} ${i}: ${element.isConnected ? read(element) : 'gone'}`)
   return {
-    layout: each((element) => Object.values(element.getBoundingClientRect().toJSON()).map((side) => side.toFixed(1)).join()),
-    style: each((element) => ['color', 'fontSize', 'backgroundColor', 'borderTopWidth', 'opacity'].map((name) => getComputedStyle(element)[name]).join()),
+    layout: each((element) => Object.values(element.getBoundingClientRect().toJSON()).map((side) => side.toFixed(1)).join(' ')),
+    style: each((element) => ['color', 'fontSize', 'backgroundColor', 'borderTopWidth', 'opacity'].map((name) => getComputedStyle(element)[name]).join(' ')),
     size: `${document.documentElement.scrollWidth} ${document.documentElement.scrollHeight}`,
     'tab stops': [...document.querySelectorAll('*')].filter((element) => element.tabIndex >= 0 && element.id !== 'glass').length,
     ids: [...document.querySelectorAll('[id]')].filter(({ id }) => id !== 'glass' && !id.startsWith('vaso')).length,
     focus: document.activeElement?.tagName,
-    fields: all.map((element) => `${element.value ?? ''} ${element.checked ?? ''} ${element.open ?? ''} ${element.selectedIndex ?? ''}`).join('|'),
+    fields: each((element) => `${element.value ?? ''} ${element.checked ?? ''} ${element.open ?? ''} ${element.selectedIndex ?? ''}`),
   }
 }
+
+// The first thing that's different in each part of what `readPage` returned
+const changes = (before, after) =>
+  Object.keys(before).flatMap((name) => {
+    const [a, b] = [before[name], after[name]].map((value) => [value].flat())
+    const i = a.findIndex((value, i) => value !== b[i])
+    return i < 0 ? [] : [`${name}: ${a[i]} → ${b[i]}`]
+  })
 
 /** Share of the glass where no pixel nearby has the right color, in %. Runs in the page */
 async function difference({ is, should, glass }) {
@@ -122,10 +130,7 @@ async function compare(page, html, { scroll, inner, later, before, run, arg } = 
   await addGlass(page)
   const should = await page.screenshot()
   const wrong = await page.evaluate(difference, { is: is.toString('base64'), should: should.toString('base64'), glass })
-  const changed = Object.keys(untouched).flatMap((name) => [
-    ...(untouched[name] !== glazed[name] ? [name] : []),
-    ...(untouched[name] !== cleaned[name] ? [`${name}, after destroy()`] : []),
-  ])
+  const changed = [...changes(untouched, glazed), ...changes(untouched, cleaned).map((change) => `after destroy(), ${change}`)]
   return { wrong, changed, errors, is, should }
 }
 
