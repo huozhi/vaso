@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useId, useLayoutEffect, us
 import {
   createGlass,
   createGlassGroup,
+  glassRootStyle,
   initialGlassStyle,
   type Glass,
   type GlassGroup,
@@ -40,7 +41,7 @@ export type VasoProps<Element extends HTMLElement = HTMLDivElement> = React.HTML
    */
   component?: string | React.ComponentType<React.HTMLAttributes<Element>>
 
-  /** The content to be rendered inside the glass effect */
+  /** Content on top of the glass */
   children?: React.ReactNode
 
   /** Explicit width of the glass element in pixels
@@ -203,7 +204,7 @@ const Vaso = React.forwardRef<HTMLElement, VasoProps>(function Vaso(props, ref) 
     <WrapComponent
       {...htmlProps}
       data-vaso-root=""
-      style={{ position: 'relative', ...style }}
+      style={{ ...glassRootStyle, ...style }}
       // @ts-expect-error: dynamic ref assignment, improve this ref type later
       ref={useMergedRef(rootRef, ref)}
     >
@@ -262,7 +263,7 @@ const VasoGroup = React.forwardRef<HTMLElement, VasoGroupProps>(function VasoGro
     <WrapComponent
       {...htmlProps}
       // No inline position: core makes the root relative only if CSS left it static, so classes still work
-      style={style}
+      style={{ isolation: glassRootStyle.isolation, ...style }}
       // @ts-expect-error: dynamic ref assignment, improve this ref type later
       ref={useMergedRef(rootRef, ref)}
     >

@@ -117,12 +117,19 @@ function prefersReducedMotion() {
   return !!reducedMotionQuery?.matches
 }
 
+/** What the glass needs from its root: something to position the layer by, and a stacking context that keeps the layer
+ * under the root's content. Framework bindings render this on the server */
+export const GLASS_ROOT_STYLE = { position: 'relative', isolation: 'isolate' } as const
+
 /** The glass's look before it has measured itself: frosted, with its rim. Framework bindings can render this on the
  * server so the first paint already shows the glass */
 export function initialGlassStyle(options: GlassOptions) {
   const s = settle(options)
   const frost = `blur(${s.blur}px) saturate(1.2)`
   return {
+    // Behind the content, whether or not it's positioned. The root is a stacking context of its own (see
+    // GLASS_ROOT_STYLE), so the layer stays in front of everything behind the root
+    zIndex: -1,
     position: 'absolute',
     top: `${-s.top}px`,
     left: `${-s.left}px`,
@@ -141,6 +148,13 @@ export function initialGlassStyle(options: GlassOptions) {
   } as const
 }
 
+/** Applies GLASS_ROOT_STYLE where the element's own CSS doesn't already do the job */
+export function prepareRoot(root: HTMLElement) {
+  const style = getComputedStyle(root)
+  if (style.position === 'static') root.style.position = GLASS_ROOT_STYLE.position
+  if (style.isolation !== 'isolate') root.style.isolation = GLASS_ROOT_STYLE.isolation
+}
+
 /**
  * Turns `root` into glass: whatever is painted behind it is refracted through a lens shaped like the element.
  * Content inside `root` sits on top of the glass. A direct child marked `data-vaso` (rendered on the server, say)
@@ -150,7 +164,7 @@ export function createGlass(root: HTMLElement, options: GlassOptions = {}): Glas
   let current: GlassOptions = { ...options }
   let settings = settle(current)
   root.setAttribute(GLASS_ROOT_ATTRIBUTE, '')
-  if (getComputedStyle(root).position === 'static') root.style.position = 'relative'
+  prepareRoot(root)
 
   let container = Array.from(root.children).find((child) => child.hasAttribute(GLASS_LAYER_ATTRIBUTE)) as
     | HTMLElement

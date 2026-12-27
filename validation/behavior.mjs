@@ -51,6 +51,27 @@ for (const mode of args.modes) {
     make('text', { depth: 1, blur: 8, specular: false })
   })
   await page.waitForTimeout(1200)
+  // Pixels, decoded by the page itself: the darkest value in a clip, or its middle one
+  const pixels = async (clip, pick) => {
+    const png = (await page.screenshot({ clip })).toString('base64')
+    return page.evaluate(async ([png, pick]) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      const { data } = context.getImageData(0, 0, image.width, image.height)
+      const reds = Array.from({ length: data.length / 4 }, (_, i) => data[i * 4])
+      return pick === 'darkest' ? Math.min(...reds) : reds[Math.floor(reds.length / 2)]
+    }, [png, pick])
+  }
+
+  const ink = await pixels({ x: 24, y: 24, width: 130, height: 32 }, 'darkest')
+  check(mode, 'content stays sharp above blurred glass', ink < 20, `darkest pixel ${ink}`)
+
   const left = await page.evaluate(() => {
     for (const key of Object.keys(window)) if (key.endsWith('Glass')) window[key].destroy()
     return document.querySelectorAll('[data-vaso], [data-vaso-root] > svg').length

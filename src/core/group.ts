@@ -19,6 +19,7 @@ import {
   refractionPrimitives,
   setAttributes,
 } from './filter'
+import { prepareRoot } from './glass'
 import { Highlights, type Look } from './highlights'
 import { type Light, lightPoint, watchPointer } from './light'
 import { BEZEL_RATIO, type Outset, REFRACTION, resolveOutset } from './optics'
@@ -81,7 +82,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   let current: GlassGroupOptions = { ...options }
   const id = `vaso-group-${++groupCount}`
   root.setAttribute('data-vaso-group', id)
-  if (getComputedStyle(root).position === 'static') root.style.position = 'relative'
+  prepareRoot(root)
 
   const overflow = () => current.overflow ?? 64
 
@@ -89,11 +90,12 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
   const layer = document.createElement('span')
   layer.setAttribute('aria-hidden', 'true')
   layer.setAttribute('data-vaso-group-layer', '')
-  Object.assign(layer.style, { position: 'absolute', pointerEvents: 'none', userSelect: 'none' })
+  // Behind the content like a single glass's layer, with the rim canvas on top of it (see GLASS_ROOT_STYLE)
+  Object.assign(layer.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none', userSelect: 'none' })
   // Rim, sheen and shadow, shaded on the GPU from the same field
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
-  Object.assign(canvas.style, { position: 'absolute', pointerEvents: 'none' })
+  Object.assign(canvas.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none' })
 
   const { svg, filter } = createFilter(id)
   setAttributes(filter, { filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' })
@@ -269,7 +271,7 @@ export function createGlassGroup(root: HTMLElement, options: GlassGroupOptions =
         container: layer,
         layer: copyLayer,
         filter: framed ? filter : null,
-        ownContent: false,
+        ownBox: false,
         bounds: membersBounds,
         area: framed ? () => area : undefined,
       })
