@@ -378,7 +378,7 @@ async function main(argv) {
   try {
     // From the project it runs in, wherever this file is
     const { resolve } = createRequire(`${process.cwd()}/spec.mjs`)
-    const find = (name) => import(pathToFileURL(resolve(name)).href)
+    const find = async (name) => import(pathToFileURL(resolve(name)).href)
     const found = await find('playwright').catch(() => find('@playwright/test'))
     playwright = found.chromium ? found : found.default
   } catch {
