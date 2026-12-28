@@ -3,7 +3,7 @@
 The tests are in `test/` and run with `pnpm test`. These scripts are for the rest, and need the site.
 
 Scripts for checking vaso in real browsers: what renders, whether it matches across browsers, and how fast it runs.
-They drive the homepage demos with [Playwright](https://playwright.dev), so they test the library the way people
+They drive the demos on `/examples` and the homepage with [Playwright](https://playwright.dev), so they test the library the way people
 use it. Agents can run them unattended: each prints a table and exits non-zero when a check fails.
 
 ## Setup
@@ -31,14 +31,14 @@ The default is `chromium,safari-ua,firefox-ua`, which needs only Chromium. The `
 Safari and Firefox paths anywhere, but Chromium still draws them: confirm rendering in `webkit` / `firefox` (or a
 real Safari, below) before calling a Safari bug fixed.
 
-Other shared options: `--out <dir>` for screenshots (default `validation/out`, ignored by git), `--offline` to answer
+Other shared options: `--page <path>` for the page with the demos (default `/examples`), `--out <dir>` for screenshots (default `validation/out`, ignored by git), `--offline` to answer
 requests to other sites locally (remote photos turn gray, fonts fall back), `--headed` to watch.
 
 ## Scripts
 
 | Script | Checks | Fails when |
 | --- | --- | --- |
-| `smoke.mjs` | Loads the homepage, screenshots every demo, reports each glass's rendering path | Page errors, or anything `probe.js` flags |
+| `smoke.mjs` | Loads the homepage and `/examples`, screenshots every demo, reports each glass's rendering path | Page errors, a blank demo, or anything `probe.js` flags |
 | `search.mjs` | Types into Liquid search: one highlight per match, the bar's two pieces merged, highlights leave on clear, frame rate while typing | Any of those |
 | `compare.mjs` | One demo in every mode, motion reduced, diffed against the first mode | Never; read the table and sheets |
 | `perf.mjs` | Frame rate and main thread time (Chromium modes) for one demo, in autoplay and at rest | Never; compare runs |
@@ -77,8 +77,8 @@ vasoProbe.hide()
 
 `lib.mjs` has the pieces: `open(mode, args, { reducedMotion, scale })` returns a page with `probe.js` injected and
 page errors collected; `showDemo(page, title)` scrolls a demo into view and returns its rect; `probe`, `frameRate`,
-`mainThread`, `shot`, `compareImages` and `table` do the rest. Demos are found by the title above them on the
-homepage, so a new demo needs no test ids.
+`mainThread`, `shot`, `compareImages` and `table` do the rest. Demos are found by their title, on `/examples` unless
+`open` gets another `path`, so a new demo needs no test ids.
 
 Two lessons from earlier runs:
 

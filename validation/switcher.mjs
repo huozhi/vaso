@@ -10,7 +10,7 @@ const rows = []
 let failed = false
 
 for (const mode of args.modes) {
-  const session = await open(mode, args)
+  const session = await open(mode, args, { path: '/' })
   const { page, errors } = session
   const toggle = page.locator('[role="switch"][aria-label^="Switch to"]').first()
   await toggle.scrollIntoViewIfNeeded()

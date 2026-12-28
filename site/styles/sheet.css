@@ -1,0 +1,162 @@
+/* A specification sheet: one glass, then what it makes. Grays, and one blue for what's measured or switched on */
+.sheet {
+  --rule: var(--line); --track: #1b202822;
+  margin-top: clamp(48px, 5vw, 72px); border-radius: 26px; overflow: hidden; border: 1px solid var(--rule);
+  background: var(--board); color: var(--ink);
+}
+[data-theme=dark] .sheet { --track: #ffffff2b; }
+
+/* Its own solid ground, so a copied backdrop (Safari, Firefox) is this board and not the whole page */
+.sheet-board { background: var(--board); position: relative; isolation: isolate; height: 520px; overflow: hidden; }
+.sheet-guides { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* One solid line, for the glass to bend */
+.sheet-line { position: absolute; left: 50%; top: 50%; width: 512px; height: 48px; border-radius: 99px; background: var(--ink); transform: translate(-50%, -50%) rotate(-45deg); }
+.sheet-guides { z-index: 3; pointer-events: none; fill: none; stroke: var(--blue); stroke-width: 1; overflow: visible; }
+.sheet-guides g { transform: translate(50%, 50%); }
+.sheet-guides .axis { stroke: var(--rule); }
+.sheet-guides .edge { stroke-dasharray: 4 4; opacity: .4; }
+.sheet-guides circle { opacity: .6; }
+.sheet-guides { mask-image: radial-gradient(ellipse 60% 70% at center, black 40%, transparent 100%); }
+.sheet-handle { position: absolute; z-index: 4; left: calc(50% - 5px); top: calc(50% - 5px); width: 10px; height: 10px; border: 1.5px solid var(--blue); background: white; border-radius: 2px; touch-action: none; }
+.sheet-handle.round { border-radius: 50%; }
+.sheet-handle::after { content: ''; position: absolute; inset: -16px; }
+.sheet-code, .cell code { font-size: 13px; font-variant-ligatures: none; color: var(--muted); }
+.sheet-code { position: absolute; z-index: 4; left: 24px; bottom: 24px; line-height: 40px; font-variant-numeric: tabular-nums; }
+.sheet-code b { font-weight: 500; color: var(--blue); }
+.sheet-shapes { position: absolute; z-index: 4; right: 16px; bottom: 24px; display: flex; }
+.sheet-shapes button { width: 56px; height: 40px; display: grid; place-items: center; border-radius: 10px; }
+.sheet-shapes rect { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .6; transition: opacity 200ms; }
+.sheet-shapes button:is(:hover, [aria-pressed=true]) rect { opacity: 1; stroke: var(--ink); }
+.sheet-shapes button[aria-pressed=true] rect { fill: var(--ink); }
+.sheet button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.sheet-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cell { position: relative; border-top: 1px solid var(--rule); min-width: 0; }
+.cell:not(:nth-child(3n + 1)) { border-left: 1px solid var(--rule); }
+.cell figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 0 24px 20px; font-size: 15px; font-weight: 500; }
+.cell code { font-weight: 400; }
+.cell figcaption > button { display: flex; align-items: center; gap: 4px; margin: -12px -6px -12px 0; padding: 12px 6px; border-radius: 8px; color: var(--muted); }
+.cell figcaption > button > svg { opacity: .6; transition: transform 200ms; }
+.cell figcaption > button[aria-expanded=true] > svg { transform: rotate(180deg); }
+.cell figcaption > button:is(:hover, [aria-expanded=true]), .cell figcaption > button:is(:hover, [aria-expanded=true]) code { color: var(--blue); }
+/* The code takes the place of the thing itself, so opening it moves nothing */
+.cell-view { position: relative; }
+.cell-source { position: absolute; z-index: 1; inset: 0; margin: 0; padding: 24px; overflow: auto; background: var(--board); font-size: 12px; line-height: 1.65; opacity: 0; transition: opacity 180ms; }
+.cell-source[data-open] { opacity: 1; }
+.cell .cell-source code { font-size: inherit; color: var(--ink); }
+.cell-source .code-tag { color: inherit; font-weight: 500; }
+.cell-source .code-prop { color: var(--muted); }
+/* The axes run under the glass, which bends them like anything else */
+.cell-stage {
+  position: relative; isolation: isolate; height: 232px; display: grid; place-items: center; overflow: hidden;
+  background:
+    linear-gradient(var(--rule) 0 0) 50% 50% / 100% 1px no-repeat,
+    linear-gradient(var(--rule) 0 0) 50% 50% / 1px 100% no-repeat,
+    radial-gradient(circle, transparent 71.500px, var(--rule) 72px 72.500px, transparent 73px)
+    var(--board);
+}
+.sheet .cell-thumb { pointer-events: none; }
+.cell-button { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; }
+.cell-button > svg { position: relative; width: 32px; height: 32px; transition: transform 320ms cubic-bezier(.3,1.3,.5,1); }
+.cell-button[aria-pressed=true] > svg { transform: rotate(45deg); }
+
+.cell-switch { position: relative; width: 128px; height: 64px; }
+.cell-switch > i { position: absolute; inset: 0; border-radius: 99px; background: var(--track); transition: background-color 280ms; }
+.cell-switch[aria-checked=true] > i { background: var(--blue); }
+.cell-switch > .cell-thumb { left: -10px; top: -10px; width: 92px; height: 84px; transition: transform 380ms cubic-bezier(.3,1.15,.5,1); }
+.cell-switch[aria-checked=true] > .cell-thumb { transform: translateX(56px); }
+
+.cell-slider { position: relative; width: min(256px, 76%); height: 64px; }
+.cell-slider > i { position: absolute; inset: 24px 0; border-radius: 99px; background: linear-gradient(90deg, var(--blue) calc(var(--at) * (100% - 96px) + 48px), var(--track) 0); }
+.cell-slider > .cell-thumb { top: 0; left: calc(var(--at) * (100% - 96px)); width: 96px; height: 64px; }
+.cell-slider > input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: grab; touch-action: pan-y; }
+.cell-slider:has(:focus-visible) > i { outline: 2px solid var(--blue); outline-offset: 4px; }
+
+.cell-tabs { position: relative; display: flex; width: 216px; height: 56px; border-radius: 99px; background: var(--track); }
+.cell-tabs > button { position: relative; z-index: 2; width: 72px; display: grid; place-items: center; border-radius: 99px; opacity: .5; transition: opacity 240ms; }
+.cell-tabs > button[aria-pressed=true] { opacity: 1; }
+.cell-tabs > .cell-thumb { left: -6px; top: -8px; width: 84px; height: 72px; transition: transform 420ms cubic-bezier(.3,1.15,.5,1); }
+
+.cell-toolbar { width: 224px; height: 64px; }
+.cell-bar { left: 0; top: 0; width: 136px; height: 64px; display: flex; align-items: center; justify-content: space-around; padding: 0 16px; transform: translateX(16px); transition: transform 560ms cubic-bezier(.3,1.1,.5,1); }
+.cell-bar > svg, .cell-split > svg { position: relative; }
+.cell-split { left: 0; top: 0; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; transform: translateX(144px); transition: transform 560ms cubic-bezier(.3,1.1,.5,1); }
+[data-apart] > .cell-bar { transform: translateX(-8px); }
+[data-apart] > .cell-split { transform: translateX(168px); }
+
+.cell-lens { position: absolute; inset: 0; display: grid; place-items: center; }
+.cell-lens > span { grid-area: 1 / 1; font-size: 88px; line-height: 1; font-weight: 600; letter-spacing: -.055em; user-select: none; -webkit-user-select: none; }
+.cell-lens > [data-vaso-root] { left: calc(50% - 60px); top: calc(50% - 60px); width: 120px; height: 120px; }
+
+/* A paragraph on its baselines, and its selection */
+.cell-wide { grid-column: 1 / -1; }
+.cell-page { height: auto; display: block; background: var(--board); }
+.cell-selection { position: relative; padding: 72px 48px; overflow: hidden; }
+.cell-selection > p { position: relative; margin: 0; font-size: clamp(30px, 4.4vw, 60px); line-height: 1.4; font-weight: 500; letter-spacing: -.045em; cursor: text; }
+.cell-selection > p::before { content: ''; position: absolute; z-index: -1; inset: 0 -100vw; background: linear-gradient(to top, var(--rule) 1px, transparent 0) 0 -.34em / 100% 1.4em; }
+.cell-selection > p::selection { background: transparent; }
+
+.studio-section > .sheet { margin-top: 0; }
+
+/* Small pictures of the examples, in gray. Pointed at, each is framed like the glass above */
+.examples-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.examples-row a { position: relative; min-width: 0; font-size: 15px; font-weight: 500; }
+.examples-row a + a { border-left: 1px solid var(--rule); }
+.examples-row img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; filter: grayscale(1); }
+.examples-row a::after { content: ''; position: absolute; inset: 0; border: 1.5px solid var(--blue); border-radius: inherit; opacity: 0; transition: opacity 160ms; pointer-events: none; }
+.examples-row a:is(:hover, :focus-visible)::after { opacity: 1; }
+.examples-row a:is(:hover, :focus-visible) span { color: var(--blue); }
+.examples-row a:focus-visible { outline: none; }
+/* The frame follows the corners of the sheet */
+.examples-row a:first-child { border-radius: 25px 0 0 25px; }
+.examples-row a:last-child { border-radius: 0 25px 25px 0; }
+.examples-row span { display: block; padding: 16px 20px 20px; transition: color 160ms; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The examples themselves, as cells of a sheet */
+.examples > .sheet { margin: 0 0 72px; }
+.examples .lab-merge { background: #fafbfc; }
+.examples .lab-editorial { color: var(--ink); }
+.examples .lab-editorial header { border-bottom-color: var(--ink); }
+.examples .intro { padding-bottom: 40px; }
+.examples .intro p { margin: 0 0 12px; }
+.examples .intro a:hover { color: var(--ink); }
+.examples .gallery { gap: 0; }
+.examples .gallery + .gallery { border-top: 1px solid var(--rule); }
+.examples .gallery > * + * { border-left: 1px solid var(--rule); }
+.examples .practice-stack { gap: 0; }
+.examples .practice-stack > * + * { border-top: 1px solid var(--rule); }
+.examples figure[id] { gap: 0; scroll-margin-top: 24px; }
+.examples figure[id] > .demo-stage { order: -1; border-radius: 0; }
+.examples figure[id] .lab-stage { border-radius: 0; }
+.examples .demo-caption { padding: 18px 24px 0; }
+.examples .demo-caption > span { font-size: 15px; letter-spacing: 0; }
+.examples .demo-how { margin: 0; padding: 0 24px 10px; }
+.examples .gallery .demo-how p { font-size: 14px; }
+
+@media (max-width: 860px) {
+  .examples-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .examples-row a:first-child { grid-column: 1 / -1; border-radius: 25px 25px 0 0; }
+  .examples-row a:nth-child(4) { border-radius: 0 0 0 25px; }
+  .examples-row a:last-child { border-radius: 0 0 25px 0; }
+  .examples-row a:first-child img { aspect-ratio: 2; }
+  .examples-row a:nth-child(even) { border-left: 0; }
+  .examples-row a + a { border-top: 1px solid var(--rule); }
+  .examples .gallery > * + * { border-left: 0; border-top: 1px solid var(--rule); }
+  .sheet-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cell-selection { padding: 56px 24px; }
+  .cell:nth-child(n) { border-left: 0; }
+  .cell:nth-child(2n) { border-left: 1px solid var(--rule); }
+}
+@media (max-width: 620px) {
+  .sheet { border-radius: 20px; }
+  .examples-row a:first-child { border-radius: 19px 19px 0 0; }
+  .examples-row a:nth-child(4) { border-radius: 0 0 0 19px; }
+  .examples-row a:last-child { border-radius: 0 0 19px 0; }
+  .sheet-board { height: 460px; }
+  .sheet-line { width: 336px; height: 40px; }
+  .sheet-code { left: 0; right: 0; bottom: 14px; text-align: center; font-size: 11px; }
+  .sheet-shapes { left: 0; right: 0; bottom: 54px; justify-content: center; }
+  .sheet-cells { grid-template-columns: minmax(0, 1fr); }
+  .cell:nth-child(n) { border-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .sheet * { transition: none !important; } }

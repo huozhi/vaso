@@ -31,6 +31,7 @@ export const MODES = {
  *   --out <dir>          where screenshots go (default validation/out)
  *   --offline            answer every request that isn't to the site locally: remote images become gray, fonts fall back
  *   --headed             show the browser
+ *   --page <path>        the page with the demos (default /examples; the homepage is /)
  * plus any script specific `--name value` pairs, returned as strings
  */
 export function parseArgs(defaults = {}) {
@@ -38,6 +39,7 @@ export function parseArgs(defaults = {}) {
     url: process.env.VASO_URL || 'http://localhost:3000',
     modes: 'chromium,safari-ua,firefox-ua',
     out: path.join(here, 'out'),
+    page: '/examples',
     offline: false,
     headed: false,
     ...defaults,
@@ -67,7 +69,7 @@ export const loadPlaywright = async () => playwright
  * Opens the site in one mode. `reducedMotion` stops the demos' autoplay, which makes screenshots repeatable.
  * Returns the page plus `errors`, every uncaught error the page threw
  */
-export async function open(modeName, args, { viewport = { width: 1280, height: 900 }, scale = 1, reducedMotion = false, path: route = '/' } = {}) {
+export async function open(modeName, args, { viewport = { width: 1280, height: 900 }, scale = 1, reducedMotion = false, path: route = args.page } = {}) {
   const { engine, userAgent } = MODES[modeName]
   const pw = await loadPlaywright()
   let browser
@@ -112,7 +114,7 @@ export async function open(modeName, args, { viewport = { width: 1280, height: 9
 // A 1x1 mid gray pixel, for remote images in --offline runs
 const GRAY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
 
-/** The demo card titled `title` on the homepage (its <figure>) */
+/** The demo card titled `title` (its <figure>) */
 export function demo(page, title) {
   // Not the copies of it inside other glass (the backdrop copy in Safari and Firefox clones the page)
   return page
@@ -121,7 +123,7 @@ export function demo(page, title) {
     .first()
 }
 
-/** Every demo title on the homepage, in order */
+/** Every demo title on the page, in order */
 export function demoTitles(page) {
   return page.$$eval('figure:not([data-vaso] figure) > figcaption > span:first-child', (spans) => spans.map((span) => span.textContent.trim()))
 }
@@ -133,7 +135,7 @@ export async function showDemo(page, title, settle = 500) {
   await figure.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await page.waitForTimeout(settle)
   return figure.evaluate((el) => {
-    const stage = el.children[1] ?? el
+    const stage = el.querySelector('.cell-stage') ?? el.children[1] ?? el
     const r = stage.getBoundingClientRect()
     return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: r.width, height: r.height }
   })
@@ -247,4 +249,31 @@ export function table(rows) {
   const line = (cells) => cells.map((cell, i) => String(cell ?? '').padEnd(width[i])).join('  ')
   console.log(line(keys))
   for (const row of rows) console.log(line(keys.map((key) => row[key])))
+}
+
+/** Whether a part of the page is one flat color: WebKit can leave what it scrolled to unpainted, and the DOM doesn't tell */
+export async function isBlank(page, clip) {
+  const view = page.viewportSize()
+  const width = Math.min(clip.width, view.width - clip.x)
+  const height = Math.min(clip.height, view.height - clip.y)
+  const png = (await page.screenshot({ clip: { ...clip, width, height } })).toString('base64')
+  return page.evaluate(async (png) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${png}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d')
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    // The hairlines of an empty cell are lighter than anything that's in one
+    let [low, high] = [255, 0]
+    for (let i = 0; i < data.length; i += 4) {
+      const value = Math.min(data[i], data[i + 1], data[i + 2])
+      low = Math.min(low, value)
+      high = Math.max(high, value)
+    }
+    return high - low < 48
+  }, png)
 }

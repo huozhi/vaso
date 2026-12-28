@@ -1,6 +1,6 @@
 # Vaso
 
-A beautiful liquid glass distortion effect component for React that creates stunning visual magnification and warping effects.
+A liquid glass primitive for React. Put it on the components you already have, or build new ones with it.
 
 ![image](./site/opengraph-image.png)
 
