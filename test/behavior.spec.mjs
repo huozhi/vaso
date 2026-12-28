@@ -33,6 +33,21 @@ test('all of the glass bends what is behind it', async ({ page }) => {
   expect(before[1].equals(await page.screenshot({ clip: right })), 'the right edge stays straight').toBe(false)
 })
 
+test('a page with several glasses is still drawn after scrolling', async ({ page }) => {
+  const ids = Array.from({ length: 6 }, (_, i) => `glass${i}`)
+  const card = (id) => `<div style="position:relative;overflow:hidden;height:300px;margin-bottom:40px;border-radius:20px;background:#246"><div id="${id}" style="${BOX}left:300px"></div></div>`
+  await open(page, `<!doctype html><body style="margin:0;background:#fff">${ids.map(card).join('')}`)
+  await glaze(page, Object.fromEntries(ids.map((id) => [id, { refraction: 1.5 }])))
+  await page.mouse.move(100, 200)
+  for (let i = 0; i < 20; i++) {
+    await page.mouse.wheel(0, 120)
+    await page.waitForTimeout(30)
+  }
+  await page.waitForTimeout(300)
+  const { bottom } = await page.locator('#glass5').evaluate((glass) => glass.parentElement.getBoundingClientRect())
+  expect(await brightness(page, { x: 40, y: bottom - 100, width: 20, height: 20 }), 'the last card is blank').toBeLessThan(60)
+})
+
 test('border-radius: 50% bends like a circle', async ({ page }) => {
   await open(page, on('#fff', `<div id="percent" style="${BOX}border-radius:50%"></div><div id="pixels" style="${BOX}left:200px;border-radius:80px"></div>`))
   await glaze(page, { percent: { variant: 'lens' }, pixels: { variant: 'lens' } })

@@ -159,17 +159,16 @@ export function setAttributes(element: Element, attributes: Record<string, strin
 
 /**
  * The element a copy of the backdrop is refracted on, and the wrapper that clips it. Safari can paint filtered pixels
- * outside clip-path and rounded overflow, so a mask on the wrapper clips them; on the filtered layer itself, the mask
- * would make WebKit size the filter by the layer alone. The layer is sized by the caller to match the map, and its
- * children are managed by backdrop-copy.ts
+ * outside the layer's own clip-path and rounded overflow, so the wrapper has a clip-path too. Not a mask: with a few of
+ * those on a page, WebKit leaves everything further down blank once it's scrolled. The layer is sized by the caller to
+ * match the map, and its children are managed by backdrop-copy.ts
  */
 export function createCopyLayer() {
   const wrap = document.createElement('span')
   wrap.setAttribute('aria-hidden', 'true')
   // What's copied can have styles of its own that take clicks (`pointer-events: auto`)
   wrap.inert = true
-  Object.assign(wrap.style, { position: 'absolute', inset: '0', overflow: 'hidden' })
-  wrap.style.setProperty('-webkit-mask-image', '-webkit-radial-gradient(white, black)')
+  Object.assign(wrap.style, { position: 'absolute', inset: '0', overflow: 'hidden', clipPath: 'inset(0)' })
   const layer = document.createElement('span')
   Object.assign(layer.style, { position: 'absolute', top: '0', left: '0' })
   wrap.appendChild(layer)
