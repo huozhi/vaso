@@ -10,6 +10,7 @@ type Props = {
   change: (patch: Partial<Material>) => void
   resize: (start: Material, width: number, height: number) => Pick<Material, 'width' | 'height' | 'radius'>
   mode: string
+  dark: boolean
   setMode: (next: string) => void
 }
 
@@ -65,7 +66,7 @@ function useContrast(image: HTMLImageElement | null, local: boolean, w: number, 
       ctx.fillStyle = '#e9e9e6'
       ctx.fillRect(0, 0, 16, 16)
       ctx.scale(16 / width, 16 / height)
-      ctx.drawImage(image, (w - iw) / 2 - x, (h - ih) * (local ? 0.5 : 0.3) - y, iw, ih)
+      ctx.drawImage(image, (w - iw) / 2 - x, (h - ih) / 2 - y, iw, ih)
       const pixels = ctx.getImageData(0, 0, 16, 16).data
       const linear = (v: number) => v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4
       const levels: number[] = []
@@ -83,8 +84,9 @@ function useContrast(image: HTMLImageElement | null, local: boolean, w: number, 
   return hint
 }
 
-export function DesignCanvas({ material: m, begin, change, resize, mode, setMode }: Props) {
+export function DesignCanvas({ material: m, begin, change, resize, mode, dark, setMode }: Props) {
   const backdrop = useBackdrop()
+  const board = dark ? '/board-dark.svg' : '/board.svg'
   const file = useRef<HTMLInputElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const [image, setImage] = useState<HTMLImageElement | null>(null)
@@ -109,7 +111,7 @@ export function DesignCanvas({ material: m, begin, change, resize, mode, setMode
         onDragOver={e => { e.preventDefault(); setOver(true) }}
         onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
         onDrop={e => { e.preventDefault(); setOver(false); backdrop.load(e.dataTransfer.files[0]) }}>
-        <img key={backdrop.url} src={backdrop.url || '/flower.jpg'} alt="" draggable={false}
+        <img key={backdrop.url || board} src={backdrop.url || board} alt="" draggable={false}
           className={backdrop.url ? 'local-image' : ''} onLoad={e => setImage(e.currentTarget)} />
         {mode !== 'Original' && (
           <div className="movable" tabIndex={0} role="group" aria-label="Glass preview. Drag or use arrow keys to move."
@@ -169,7 +171,7 @@ export function DesignCanvas({ material: m, begin, change, resize, mode, setMode
       <div className="canvas-hint" role="status">{backdrop.error || (backdrop.url
         ? 'Local preview only. Shared links exclude your image.'
         : 'Drop or paste a design here. Images stay on this device.')}</div>
-      {mode !== 'Original' && hint.ratio > 0 && <div className="canvas-hint">
+      {backdrop.url && mode !== 'Original' && hint.ratio > 0 && <div className="canvas-hint">
         {scale < 1 && 'Preview at ' + Math.round(scale * 100) + '% · '}
         Background estimate · {hint.light ? 'White' : 'Black'} text {hint.ratio.toFixed(1)}:1
         {hint.ratio < 4.5 && ' · Try a more uniform area'}

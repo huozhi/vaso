@@ -9,7 +9,7 @@ Use the project's package manager to add vaso if needed (npm install vaso). Foll
 
 Keep text and icons sharp above the glass and retain the backdrop underneath. If I provide a shared material link, use its parameters as a starting point and adapt the size to the existing component. Verify readability and interaction at desktop and mobile sizes, including light and dark themes where supported.`
 
-export function CopyAgentPrompt() {
+function CopyPill({ text, className = '', children }: { text: string; className?: string; children: React.ReactNode }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -19,20 +19,30 @@ export function CopyAgentPrompt() {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(integrationPrompt)
+      await navigator.clipboard.writeText(text)
       setCopied(true)
     } catch {
-      window.prompt('Copy agent prompt', integrationPrompt)
+      window.prompt('Copy', text)
     }
   }
   return (
-    <button className="install" onClick={copy}>
-      Copy agent prompt
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+    <button className={`install ${className}`} onClick={copy}>
+      {children}
+      <svg aria-hidden width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
         <rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>
       </svg>
       <small role="status">{copied && 'Copied'}</small>
     </button>
+  )
+}
+
+/** The two ways to start: by hand, or with an agent */
+export function GetVaso() {
+  return (
+    <div className="get-vaso">
+      <CopyPill className="install-line" text="npm install vaso"><code>npm install vaso</code></CopyPill>
+      <CopyPill text={integrationPrompt}>Copy agent prompt</CopyPill>
+    </div>
   )
 }
 

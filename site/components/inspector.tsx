@@ -67,7 +67,7 @@ function Control({ material, field, value, reset, change, begin }: {
   )
 }
 
-export function Inspector() {
+export function Inspector({ dark = false }: { dark?: boolean }) {
   const { value: m, past, future, change, begin, dispatch, isShared } = useMaterial()
   const [mode, setMode] = useState('Vaso')
   const [locked, setLocked] = useState(false)
@@ -149,11 +149,11 @@ Editable preview (the shared link includes parameters and position): ${link}`
   }
 
   return (
-    <div className="bench" ref={root}>
-      <DesignCanvas material={m} change={change} begin={begin} resize={dimensions} mode={mode} setMode={setMode} />
+    <div className="bench sheet" ref={root}>
+      <DesignCanvas material={m} change={change} begin={begin} resize={dimensions} mode={mode} dark={dark} setMode={setMode} />
       <div className="tuning">
         <div className="inspector-head">
-          <strong>Shape</strong>
+          <strong>Glass</strong>
           {(['undo', 'redo'] as const).map(action => (
             <button key={action} aria-label={action} title={action} disabled={!(action === 'undo' ? past : future).length}
               onClick={() => { dispatch(action); setMode('Vaso') }}>
@@ -163,26 +163,6 @@ Editable preview (the shared link includes parameters and position): ${link}`
             </button>
           ))}
           <button onClick={() => { change(initial); setMode('Vaso'); setLocked(false) }}>Reset</button>
-        </div>
-        <div className="shape-list">
-          {(Object.keys(shapes) as Shape[]).map(name =>
-            <button key={name} aria-pressed={name === shape} onClick={() => {
-              change({ ...shapes[name], shape: name, x: 50, y: 50 })
-              setMode('Vaso')
-            }}>{name}</button>)}
-        </div>
-        <div className="dimensions">
-          {control(geometry[0])}
-          <button className="lock" aria-pressed={locked} aria-label="Lock aspect ratio" title="Lock aspect ratio" onClick={() => setLocked(!locked)}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <rect x="5" y="10" width="14" height="11" rx="3"/><path d={locked ? 'M8 10V7a4 4 0 0 1 8 0v3' : 'M8 10V7a4 4 0 0 1 8 0'}/>
-            </svg>
-          </button>
-          {control(geometry[1])}
-          {control(geometry[2])}
-        </div>
-        <div className="inspector-head material-head">
-          <strong>Glass</strong>
           <div className="preset">
             <select aria-label="Material preset" value={active ?? ''} onChange={e => { change(finishes[e.target.value]); setMode('Vaso') }}>
               {!active && <option value="" disabled>Custom</option>}
@@ -197,6 +177,25 @@ Editable preview (the shared link includes parameters and position): ${link}`
           <div className="lighting">{control(optics[0])}{control(optics[1])}</div>
           {optics.slice(2).map(control)}
         </div>
+        <Disclosure label="Shape">
+          <div className="shape-list">
+            {(Object.keys(shapes) as Shape[]).map(name =>
+              <button key={name} aria-pressed={name === shape} onClick={() => {
+                change({ ...shapes[name], shape: name, x: 50, y: 50 })
+                setMode('Vaso')
+              }}>{name}</button>)}
+          </div>
+          <div className="dimensions">
+            {control(geometry[0])}
+            <button className="lock" aria-pressed={locked} aria-label="Lock aspect ratio" title="Lock aspect ratio" onClick={() => setLocked(!locked)}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <rect x="5" y="10" width="14" height="11" rx="3"/><path d={locked ? 'M8 10V7a4 4 0 0 1 8 0v3' : 'M8 10V7a4 4 0 0 1 8 0'}/>
+              </svg>
+            </button>
+            {control(geometry[1])}
+            {control(geometry[2])}
+          </div>
+        </Disclosure>
         <div className="exports">
           <button onClick={() => copy('agent')}>{copied === 'agent' ? 'Copied' : 'Copy for agent'}</button>
           <button onClick={() => copy('link')}>{copied === 'link' ? 'Link copied' : 'Share material'}</button>

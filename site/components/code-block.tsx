@@ -8,7 +8,7 @@ const TOKEN =
   /((?<!:)\/\/.*)|('[^']*'|"[^"]*")|\b(import|from|export|function|return|const)\b|(<\/?[A-Za-z][\w.]*|\/?>)|\b([a-z][a-zA-Z]*)(?==)|\b(\d+(?:\.\d+)?)\b/g
 const TOKEN_CLASSES = ['code-comment', 'code-string', 'code-keyword', 'code-tag', 'code-prop', 'code-number']
 
-function highlight(code: string) {
+export function highlight(code: string) {
   const parts: React.ReactNode[] = []
   let last = 0
   for (const match of code.matchAll(TOKEN)) {

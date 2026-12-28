@@ -32,7 +32,7 @@ export const geometry = [
 
 export type Field = (typeof optics)[number] | (typeof geometry)[number]
 export type Shape = keyof typeof shapes
-export const initial = { shape: 'Panel' as Shape, ...shapes.Panel, ...finishes.Clear, x: 50, y: 50 }
+export const initial = { shape: 'Panel' as Shape, ...shapes.Panel, ...finishes.Crystal, x: 50, y: 50 }
 export type Material = typeof initial
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
